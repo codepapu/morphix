@@ -1,0 +1,50 @@
+<%
+boolean morphixReadOnlySettings = GetterUtil.getBoolean(
+	request.getAttribute("morphixReadOnly"));
+%>
+
+<div class="sheet-text mb-3">
+	<liferay-ui:message key="settings-help" />
+</div>
+
+<div class="table-responsive">
+	<table class="table table-autofit table-list table-hover mb-0">
+		<thead>
+			<tr>
+				<th class="table-cell-expand-small"><liferay-ui:message key="name" /></th>
+				<th class="table-cell-expand"><liferay-ui:message key="detail" /></th>
+			</tr>
+		</thead>
+		<tbody>
+			<tr>
+				<td><liferay-ui:message key="read-only-mode" /></td>
+				<td>
+					<%
+					if (morphixReadOnlySettings) {
+					%>
+						<span class="label label-warning">
+							<span class="label-item label-item-expand">ON</span>
+						</span>
+						<span class="ml-2"><liferay-ui:message key="read-only-on" /></span>
+					<%
+					}
+					else {
+					%>
+						<span class="label label-success">
+							<span class="label-item label-item-expand">OFF</span>
+						</span>
+						<span class="ml-2"><liferay-ui:message key="read-only-off" /></span>
+					<%
+					}
+					%>
+				</td>
+			</tr>
+			<tr>
+				<td>morphix.read.only</td>
+				<td class="text-secondary">
+					Set in portal-ext.properties (see configs/common/portal-ext.properties.example)
+				</td>
+			</tr>
+		</tbody>
+	</table>
+</div>

@@ -1,0 +1,57 @@
+/* Morphix — Clay sheet + Bootstrap nav-tabs (Liferay Control Panel) */
+
+.portlet-boundary_com_morphix_web_portlet_MorphixPortlet_ {
+	max-width: none !important;
+	width: 100% !important;
+}
+
+.liferay-morphix-portlet {
+	margin-top: 1.5rem;
+	max-width: none !important;
+	width: 100% !important;
+}
+
+.liferay-morphix-portlet .morphix-sheet {
+	border: 1px solid #dee2e6;
+	border-radius: 0.5rem;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+	max-width: none !important;
+	overflow: hidden;
+	padding: 0;
+	width: 100% !important;
+}
+
+.liferay-morphix-portlet .morphix-sheet > .sheet-header {
+	margin-bottom: 0;
+	padding: 2rem 1.5rem 1rem;
+}
+
+.liferay-morphix-portlet .morphix-tabs.nav-tabs {
+	border-bottom: 1px solid #dee2e6;
+	margin-bottom: 0;
+	padding: 0 1.5rem;
+}
+
+.liferay-morphix-portlet .morphix-tabs .nav-link {
+	border: 0;
+	border-bottom: 2px solid transparent;
+	border-radius: 0;
+	color: #6b6c7e;
+	font-weight: 600;
+	margin-bottom: -1px;
+	padding: 0.75rem 1rem;
+}
+
+.liferay-morphix-portlet .morphix-tabs .nav-link.active {
+	background: transparent;
+	border-bottom-color: #0b5fff;
+	color: #272833;
+}
+
+.liferay-morphix-portlet .morphix-tab-content {
+	padding: 1.5rem;
+}
+
+.liferay-morphix-portlet .clay-stripe {
+	margin-bottom: 1rem;
+}

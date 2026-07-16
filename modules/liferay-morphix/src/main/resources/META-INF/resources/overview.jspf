@@ -1,0 +1,54 @@
+<%
+Map<String, String> morphixReadiness =
+	(Map<String, String>)request.getAttribute("morphixReadiness");
+
+if (morphixReadiness == null) {
+	morphixReadiness = Collections.emptyMap();
+}
+%>
+
+<div class="sheet-text mb-3">
+	<liferay-ui:message key="overview-help" />
+</div>
+
+<div class="table-responsive">
+	<table class="table table-autofit table-list table-hover table-striped mb-0">
+		<thead>
+			<tr>
+				<th class="table-cell-expand-small"><liferay-ui:message key="name" /></th>
+				<th class="table-cell-expand"><liferay-ui:message key="detail" /></th>
+			</tr>
+		</thead>
+		<tbody>
+
+			<%
+			if (morphixReadiness.isEmpty()) {
+			%>
+				<tr>
+					<td class="text-secondary" colspan="2">
+						<liferay-ui:message key="no-results-were-found" />
+					</td>
+				</tr>
+			<%
+			}
+
+			for (Map.Entry<String, String> entry : morphixReadiness.entrySet()) {
+				String key = String.valueOf(entry.getKey());
+				String value = GetterUtil.getString(String.valueOf(entry.getValue()));
+				boolean isError = key.contains("error") || "error".equals(value);
+			%>
+				<tr>
+					<td class="table-cell-expand-small">
+						<%= HtmlUtil.escape(key) %>
+					</td>
+					<td class="table-cell-expand <%= isError ? "text-danger" : StringPool.BLANK %>">
+						<%= HtmlUtil.escape(value) %>
+					</td>
+				</tr>
+			<%
+			}
+			%>
+
+		</tbody>
+	</table>
+</div>

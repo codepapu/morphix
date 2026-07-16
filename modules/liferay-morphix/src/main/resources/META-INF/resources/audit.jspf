@@ -1,0 +1,79 @@
+<%
+List<MorphixAuditLog.AuditEntry> morphixAuditEntries =
+	(List<MorphixAuditLog.AuditEntry>)request.getAttribute("morphixAuditEntries");
+
+if (morphixAuditEntries == null) {
+	morphixAuditEntries = Collections.emptyList();
+}
+
+SimpleDateFormat auditDateFormat = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
+%>
+
+<div class="d-flex flex-wrap align-items-center justify-content-between mb-3">
+	<div class="sheet-text mb-0">
+		<liferay-ui:message key="audit-log-help" />
+	</div>
+
+	<portlet:actionURL name="clearAudit" var="clearAuditURL" />
+
+	<form action="<%= HtmlUtil.escapeAttribute(clearAuditURL) %>" method="post">
+		<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
+		<input name="<portlet:namespace />tabs1" type="hidden" value="audit" />
+		<button
+			class="btn btn-sm btn-secondary"
+			onclick="return confirm('<%= UnicodeLanguageUtil.get(request, "confirm-clear-audit") %>');"
+			type="submit"
+		>
+			<liferay-ui:message key="clear-audit" />
+		</button>
+	</form>
+</div>
+
+<div class="table-responsive">
+	<table class="table table-autofit table-list table-hover table-striped mb-0">
+		<thead>
+			<tr>
+				<th><liferay-ui:message key="status" /></th>
+				<th class="table-cell-expand-small">Time</th>
+				<th>User</th>
+				<th>Action</th>
+				<th class="table-cell-expand"><liferay-ui:message key="detail" /></th>
+			</tr>
+		</thead>
+		<tbody>
+
+			<%
+			if (morphixAuditEntries.isEmpty()) {
+			%>
+				<tr>
+					<td class="text-secondary" colspan="5">
+						<liferay-ui:message key="no-audit-entries" />
+					</td>
+				</tr>
+			<%
+			}
+
+			for (MorphixAuditLog.AuditEntry entry : morphixAuditEntries) {
+			%>
+				<tr>
+					<td>
+						<span class="label <%= entry.isSuccess() ? "label-success" : "label-danger" %>">
+							<span class="label-item label-item-expand">
+								<%= entry.isSuccess() ? "OK" : "FAIL" %>
+							</span>
+						</span>
+					</td>
+					<td class="table-cell-expand-small">
+						<%= HtmlUtil.escape(auditDateFormat.format(new Date(entry.getTimestamp()))) %>
+					</td>
+					<td><%= entry.getUserId() %></td>
+					<td><%= HtmlUtil.escape(entry.getAction()) %></td>
+					<td class="table-cell-expand"><%= HtmlUtil.escape(entry.getDetail()) %></td>
+				</tr>
+			<%
+			}
+			%>
+
+		</tbody>
+	</table>
+</div>

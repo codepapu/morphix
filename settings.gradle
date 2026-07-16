@@ -1,0 +1,35 @@
+buildscript {
+	dependencies {
+		classpath group: "com.liferay", name: "com.liferay.gradle.plugins.workspace", version: "12.0.0"
+	}
+
+	repositories {
+		mavenLocal()
+
+		maven {
+			url "https://repository-cdn.liferay.com/nexus/content/groups/public"
+		}
+	}
+}
+
+apply plugin: "com.liferay.workspace"
+
+def includeModuleProjects = { File rootDir, String prefix ->
+	if (!rootDir.exists()) {
+		return
+	}
+
+	rootDir.eachDirRecurse { dir ->
+		if (new File(dir, "build.gradle").exists()) {
+			def relPath = rootDir.toPath().relativize(dir.toPath()).toString()
+
+			if (relPath) {
+				def projectPath = (prefix + ":" + relPath).replace(File.separator, ":")
+
+				include projectPath
+			}
+		}
+	}
+}
+
+includeModuleProjects(file("modules"), "modules")

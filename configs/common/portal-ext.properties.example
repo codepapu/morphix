@@ -1,0 +1,5 @@
+# Morphix — Service Builder → Liferay Objects
+# Copy relevant keys into portal-ext.properties
+
+# When true, Discover/Analyze are allowed; Create/Migrate are blocked
+morphix.read.only=false

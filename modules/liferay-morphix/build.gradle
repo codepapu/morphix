@@ -1,0 +1,15 @@
+dependencies {
+	compileOnly group: "com.liferay", name: "com.liferay.application.list.api", version: "default"
+	compileOnly group: "com.liferay", name: "com.liferay.frontend.taglib", version: "default"
+	compileOnly group: "com.liferay", name: "com.liferay.frontend.taglib.clay", version: "default"
+	compileOnly group: "com.liferay", name: "com.liferay.petra.function", version: "default"
+	compileOnly group: "com.liferay", name: "com.liferay.petra.string", version: "default"
+	compileOnly group: "com.liferay.jakarta.portlet", name: "com.liferay.jakarta.portlet-api", version: "default"
+	compileOnly group: "com.liferay.portal", name: "com.liferay.portal.kernel", version: "default"
+	compileOnly group: "com.liferay.portal", name: "com.liferay.util.taglib", version: "default"
+	compileOnly group: "jakarta.servlet", name: "jakarta.servlet-api", version: "6.0.0"
+	compileOnly group: "org.osgi", name: "org.osgi.service.component.annotations", version: "1.4.0"
+	compileOnly group: "org.osgi", name: "osgi.core", version: "6.0.0"
+
+	cssBuilder group: "com.liferay", name: "com.liferay.css.builder"
+}

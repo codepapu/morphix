@@ -1,0 +1,8 @@
+<div class="sheet-text mb-3">
+	<liferay-ui:message key="analyze-help" />
+</div>
+
+<clay:stripe
+	displayType="info"
+	message='<%= LanguageUtil.get(request, "coming-soon") %>'
+/>
