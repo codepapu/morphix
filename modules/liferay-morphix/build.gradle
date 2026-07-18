@@ -2,6 +2,7 @@ dependencies {
 	compileOnly group: "com.liferay", name: "com.liferay.application.list.api", version: "default"
 	compileOnly group: "com.liferay", name: "com.liferay.frontend.taglib", version: "default"
 	compileOnly group: "com.liferay", name: "com.liferay.frontend.taglib.clay", version: "default"
+	compileOnly group: "com.liferay", name: "com.liferay.object.api", version: "default"
 	compileOnly group: "com.liferay", name: "com.liferay.petra.function", version: "default"
 	compileOnly group: "com.liferay", name: "com.liferay.petra.string", version: "default"
 	compileOnly group: "com.liferay.jakarta.portlet", name: "com.liferay.jakarta.portlet-api", version: "default"

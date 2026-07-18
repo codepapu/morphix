@@ -1,8 +1,136 @@
+<%
+ReconcileReport reconcileReport =
+	(ReconcileReport)request.getAttribute("reconcileReport");
+%>
+
 <div class="sheet-text mb-3">
 	<liferay-ui:message key="reconcile-help" />
 </div>
 
-<clay:stripe
-	displayType="info"
-	message='<%= LanguageUtil.get(request, "coming-soon") %>'
-/>
+<%
+if (!objectsApiAvailable) {
+%>
+	<clay:stripe
+		displayType="danger"
+		message='<%= LanguageUtil.get(request, "objects-api-unavailable") %>'
+	/>
+<%
+}
+else if (migrationPlan == null) {
+%>
+	<clay:stripe
+		displayType="info"
+		message='<%= LanguageUtil.get(request, "no-plan-found") %>'
+	/>
+<%
+}
+else {
+%>
+
+	<portlet:actionURL name="runReconcile" var="reconcileURL" />
+
+	<div class="d-flex align-items-center flex-wrap gap-2 mb-4">
+		<form action="<%= HtmlUtil.escapeAttribute(reconcileURL) %>" class="mb-0" method="post">
+			<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
+			<input name="<portlet:namespace />tabs1" type="hidden" value="reconcile" />
+			<button class="btn btn-primary" type="submit">
+				<span class="inline-item inline-item-before">
+					<clay:icon symbol="reload" />
+				</span>
+				<liferay-ui:message key="run-reconcile" />
+			</button>
+		</form>
+
+		<%
+		if (reconcileReport != null) {
+		%>
+			<portlet:resourceURL id="downloadReconcileCsv" var="downloadReconcileUrl" />
+
+			<a class="btn btn-secondary" href="<%= HtmlUtil.escapeAttribute(downloadReconcileUrl) %>">
+				<span class="inline-item inline-item-before">
+					<clay:icon symbol="download" />
+				</span>
+				CSV
+			</a>
+		<%
+		}
+		%>
+	</div>
+
+<%
+}
+%>
+
+<%
+if (reconcileReport != null) {
+%>
+
+	<clay:stripe
+		displayType="<%= reconcileReport.isAllPass() ? "success" : "danger" %>"
+		message='<%= LanguageUtil.get(request, reconcileReport.isAllPass() ? "reconcile-all-pass" : "reconcile-has-failures") %>'
+	/>
+
+	<p class="text-secondary small mb-3">
+		<liferay-ui:message key="generated-at" />
+		<%= reconcileReport.getGeneratedAt() %>
+	</p>
+
+	<div class="table-responsive">
+		<table class="table table-autofit table-list table-hover table-striped mb-0">
+			<thead>
+				<tr>
+					<th><liferay-ui:message key="entity" /></th>
+					<th><liferay-ui:message key="table" /></th>
+					<th class="text-right"><liferay-ui:message key="sb-rows" /></th>
+					<th class="text-right"><liferay-ui:message key="object-entries" /></th>
+					<th><liferay-ui:message key="result" /></th>
+					<th><liferay-ui:message key="sample-ercs" /></th>
+					<th><liferay-ui:message key="detail" /></th>
+				</tr>
+			</thead>
+			<tbody>
+				<%
+				for (ReconcileReport.EntityReconcileResult result :
+						reconcileReport.getResults()) {
+
+					String resultLabel = result.isPass() ? "success" : "danger";
+				%>
+					<tr>
+						<td>
+							<strong><%= HtmlUtil.escape(result.getEntityName()) %></strong>
+						</td>
+						<td>
+							<code class="<%= result.isPass() ? "" : "text-danger" %>"><%= HtmlUtil.escape(result.getTable()) %></code>
+						</td>
+						<td class="text-right text-nowrap">
+							<%= result.getSbRowCount() >= 0 ? result.getSbRowCount() : "N/A" %>
+						</td>
+						<td class="text-right text-nowrap">
+							<%= result.getObjectEntryCount() >= 0 ? result.getObjectEntryCount() : "N/A" %>
+						</td>
+						<td>
+							<span class="label label-<%= resultLabel %>">
+								<span class="label-item label-item-expand">
+									<liferay-ui:message key="<%= result.isPass() ? "pass" : "fail" %>" />
+								</span>
+							</span>
+						</td>
+						<td class="text-secondary small" style="max-width:12rem">
+							<%= HtmlUtil.escape(String.join(", ", result.getSampleErcs())) %>
+						</td>
+						<td class="small<%= result.isPass() ? "" : " text-danger" %>" style="max-width:16rem">
+							<%= HtmlUtil.escape(result.getErrorMessage() != null ? result.getErrorMessage() : "") %>
+						</td>
+					</tr>
+				<%
+				}
+				%>
+			</tbody>
+		</table>
+	</div>
+
+	<%@ include file="/api_details.jspf" %>
+
+<%
+}
+%>

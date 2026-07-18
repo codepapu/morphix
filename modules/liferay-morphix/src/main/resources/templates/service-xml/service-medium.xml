@@ -1,0 +1,80 @@
+<?xml version="1.0"?>
+<!DOCTYPE service-builder PUBLIC "-//Liferay//DTD Service Builder 7.4.0//EN" "http://www.liferay.com/dtd/liferay-service-builder_7_4_0.dtd">
+
+<!--
+  Morphix sample — MEDIUM complexity
+  Two entities with a 1-N relationship (Department → Employee).
+  Use after LOW to practice parent-before-child migrate and FK remap.
+-->
+<service-builder dependency-injector="ds" package-path="com.morphix.sample.medium">
+	<namespace>MXMED</namespace>
+
+	<entity local-service="true" name="Department" remote-service="false" uuid="true">
+
+		<column name="departmentId" primary="true" type="long" />
+
+		<column name="companyId" type="long" />
+		<column name="userId" type="long" />
+		<column name="userName" type="String" />
+		<column name="createDate" type="Date" />
+		<column name="modifiedDate" type="Date" />
+
+		<column name="code" type="String" />
+		<column name="name" type="String" />
+		<column name="active" type="boolean" />
+		<column name="budget" type="double" />
+
+		<order by="asc">
+			<order-column name="name" />
+		</order>
+
+		<finder name="CompanyId" return-type="Collection">
+			<finder-column name="companyId" />
+		</finder>
+
+		<finder name="C_C" return-type="Department">
+			<finder-column name="companyId" />
+			<finder-column name="code" />
+		</finder>
+	</entity>
+
+	<entity local-service="true" name="Employee" remote-service="false" uuid="true">
+
+		<column name="employeeId" primary="true" type="long" />
+
+		<column name="companyId" type="long" />
+		<column name="userId" type="long" />
+		<column name="userName" type="String" />
+		<column name="createDate" type="Date" />
+		<column name="modifiedDate" type="Date" />
+
+		<!-- 1-N: Employee belongs to Department -->
+
+		<column entity="Department" name="departmentId" type="long" />
+
+		<column name="employeeNumber" type="String" />
+		<column name="firstName" type="String" />
+		<column name="lastName" type="String" />
+		<column name="emailAddress" type="String" />
+		<column name="hireDate" type="Date" />
+		<column name="salary" type="double" />
+		<column name="status" type="int" />
+
+		<order by="asc">
+			<order-column name="lastName" />
+		</order>
+
+		<finder name="CompanyId" return-type="Collection">
+			<finder-column name="companyId" />
+		</finder>
+
+		<finder name="DepartmentId" return-type="Collection">
+			<finder-column name="departmentId" />
+		</finder>
+
+		<finder name="C_E" return-type="Employee">
+			<finder-column name="companyId" />
+			<finder-column name="emailAddress" />
+		</finder>
+	</entity>
+</service-builder>

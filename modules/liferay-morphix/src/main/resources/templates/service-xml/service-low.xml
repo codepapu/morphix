@@ -1,0 +1,46 @@
+<?xml version="1.0"?>
+<!DOCTYPE service-builder PUBLIC "-//Liferay//DTD Service Builder 7.4.0//EN" "http://www.liferay.com/dtd/liferay-service-builder_7_4_0.dtd">
+
+<!--
+  Morphix sample — LOW complexity
+  One company-scoped entity. Good first pilot for Discover / Create / Migrate.
+-->
+<service-builder dependency-injector="ds" package-path="com.morphix.sample.low">
+	<namespace>MXLOW</namespace>
+
+	<entity local-service="true" name="Task" remote-service="false" uuid="true">
+
+		<!-- PK -->
+
+		<column name="taskId" primary="true" type="long" />
+
+		<!-- Scope / audit -->
+
+		<column name="companyId" type="long" />
+		<column name="userId" type="long" />
+		<column name="userName" type="String" />
+		<column name="createDate" type="Date" />
+		<column name="modifiedDate" type="Date" />
+
+		<!-- Business fields -->
+
+		<column name="title" type="String" />
+		<column name="description" type="String" />
+		<column name="priority" type="int" />
+		<column name="completed" type="boolean" />
+		<column name="dueDate" type="Date" />
+
+		<order by="asc">
+			<order-column name="title" />
+		</order>
+
+		<finder name="CompanyId" return-type="Collection">
+			<finder-column name="companyId" />
+		</finder>
+
+		<finder name="C_C" return-type="Collection">
+			<finder-column name="companyId" />
+			<finder-column name="completed" />
+		</finder>
+	</entity>
+</service-builder>

@@ -1,6 +1,10 @@
 <%
 boolean morphixReadOnlySettings = GetterUtil.getBoolean(
 	request.getAttribute("morphixReadOnly"));
+
+int morphixBatchSizeSettings = GetterUtil.getInteger(
+	request.getAttribute("morphixBatchSize"),
+	MorphixSettings.DEFAULT_BATCH_SIZE);
 %>
 
 <div class="sheet-text mb-3">
@@ -13,11 +17,17 @@ boolean morphixReadOnlySettings = GetterUtil.getBoolean(
 			<tr>
 				<th class="table-cell-expand-small"><liferay-ui:message key="name" /></th>
 				<th class="table-cell-expand"><liferay-ui:message key="detail" /></th>
+				<th class="table-cell-expand"><liferay-ui:message key="value" /></th>
 			</tr>
 		</thead>
 		<tbody>
 			<tr>
 				<td><liferay-ui:message key="read-only-mode" /></td>
+				<td class="text-secondary">
+					<liferay-ui:message key="read-only-mode-help" />
+					<br />
+					<code>morphix.read.only=true</code> in portal-ext.properties
+				</td>
 				<td>
 					<%
 					if (morphixReadOnlySettings) {
@@ -25,7 +35,6 @@ boolean morphixReadOnlySettings = GetterUtil.getBoolean(
 						<span class="label label-warning">
 							<span class="label-item label-item-expand">ON</span>
 						</span>
-						<span class="ml-2"><liferay-ui:message key="read-only-on" /></span>
 					<%
 					}
 					else {
@@ -33,16 +42,57 @@ boolean morphixReadOnlySettings = GetterUtil.getBoolean(
 						<span class="label label-success">
 							<span class="label-item label-item-expand">OFF</span>
 						</span>
-						<span class="ml-2"><liferay-ui:message key="read-only-off" /></span>
 					<%
 					}
 					%>
 				</td>
 			</tr>
 			<tr>
-				<td>morphix.read.only</td>
+				<td><liferay-ui:message key="batch-size" /></td>
 				<td class="text-secondary">
-					Set in portal-ext.properties (see configs/common/portal-ext.properties.example)
+					<liferay-ui:message key="batch-size-help" />
+					<br />
+					<code>morphix.batch.size=100</code> in portal-ext.properties (default: <%= MorphixSettings.DEFAULT_BATCH_SIZE %>)
+				</td>
+				<td>
+					<strong><%= morphixBatchSizeSettings %></strong>
+				</td>
+			</tr>
+			<tr>
+				<td><liferay-ui:message key="object-folder-naming" /></td>
+				<td class="text-secondary">
+					<liferay-ui:message key="object-folder-naming-help" />
+				</td>
+				<td>
+					<code>Morphix{namespace}</code>
+					<br />
+					<span class="text-secondary">(letters/digits only)</span>
+				</td>
+			</tr>
+			<tr>
+				<td><liferay-ui:message key="confirm-token" /></td>
+				<td class="text-secondary">
+					<liferay-ui:message key="confirm-token-help-settings" />
+				</td>
+				<td>
+					<code><%= MorphixSettings.CONFIRM_TOKEN %></code>
+				</td>
+			</tr>
+			<tr>
+				<td><liferay-ui:message key="objects-api" /></td>
+				<td class="text-secondary">
+					<liferay-ui:message key="objects-api-help" />
+				</td>
+				<td>
+					<%
+					boolean apiAvail = GetterUtil.getBoolean(
+						request.getAttribute("objectsApiAvailable"));
+					%>
+					<span class="label label-<%= apiAvail ? "success" : "warning" %>">
+						<span class="label-item label-item-expand">
+							<liferay-ui:message key="<%= apiAvail ? "available" : "unavailable" %>" />
+						</span>
+					</span>
 				</td>
 			</tr>
 		</tbody>

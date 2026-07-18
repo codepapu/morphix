@@ -6,6 +6,9 @@ Web-ContextPath: /liferay-morphix
 Import-Package:\
 	com.liferay.application.list;version="[1.0,99)",\
 	com.liferay.frontend.taglib.clay.servlet.taglib.util;version="[1.0,99)",\
+	com.liferay.object.constants;version="[1.0,99)";resolution:=optional,\
+	com.liferay.object.model;version="[1.0,99)";resolution:=optional,\
+	com.liferay.object.service;version="[1.0,99)";resolution:=optional,\
 	com.liferay.petra.string;version="[1.0,99)",\
 	com.liferay.portal.kernel.dao.jdbc;version="[1.0,99)",\
 	com.liferay.portal.kernel.exception;version="[1.0,99)",\
@@ -17,7 +20,9 @@ Import-Package:\
 	com.liferay.portal.kernel.portlet.bridges.mvc;version="[1.0,99)",\
 	com.liferay.portal.kernel.security.auth;version="[1.0,99)",\
 	com.liferay.portal.kernel.security.permission;version="[1.0,99)",\
+	com.liferay.portal.kernel.service;version="[1.0,99)",\
 	com.liferay.portal.kernel.servlet;version="[1.0,99)",\
+	com.liferay.portal.kernel.upload;version="[1.0,99)",\
 	com.liferay.portal.kernel.util;version="[1.0,99)",\
 	!javax.portlet.*,\
 	!javax.servlet.*,\

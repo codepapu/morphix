@@ -1,8 +1,288 @@
+<%
+DryRunReport dryRunReport =
+	(DryRunReport)request.getAttribute("dryRunReport");
+
+boolean hasDiscovery =
+	(request.getAttribute("serviceXmlDiscovery") instanceof ServiceXmlDiscovery) ||
+	(migrationPlan != null);
+%>
+
 <div class="sheet-text mb-3">
 	<liferay-ui:message key="analyze-help" />
 </div>
 
-<clay:stripe
-	displayType="info"
-	message='<%= LanguageUtil.get(request, "coming-soon") %>'
-/>
+<%
+if (!hasDiscovery) {
+%>
+	<clay:stripe
+		displayType="info"
+		message='<%= LanguageUtil.get(request, "no-discovery-found") %>'
+	/>
+
+	<portlet:renderURL var="discoverTabURL">
+		<portlet:param name="tabs1" value="discover" />
+	</portlet:renderURL>
+
+	<a class="btn btn-primary mt-3" href="<%= HtmlUtil.escapeAttribute(discoverTabURL) %>">
+		<liferay-ui:message key="discover" />
+	</a>
+<%
+}
+else {
+%>
+
+	<portlet:actionURL name="buildAnalyzePlan" var="buildPlanURL" />
+	<portlet:actionURL name="runDryRun" var="dryRunURL" />
+	<portlet:actionURL name="saveFieldMappings" var="saveFieldMappingsURL" />
+
+	<div class="d-flex flex-wrap gap-2 mb-4">
+		<form action="<%= HtmlUtil.escapeAttribute(buildPlanURL) %>" method="post" style="display:inline">
+			<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
+			<input name="<portlet:namespace />tabs1" type="hidden" value="analyze" />
+			<button class="btn btn-primary" type="submit">
+				<span class="inline-item inline-item-before">
+					<clay:icon symbol="reload" />
+				</span>
+				<liferay-ui:message key="build-plan" />
+			</button>
+		</form>
+
+		<%
+		if (migrationPlan != null) {
+		%>
+			<form action="<%= HtmlUtil.escapeAttribute(dryRunURL) %>" method="post" style="display:inline">
+				<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
+				<input name="<portlet:namespace />tabs1" type="hidden" value="analyze" />
+				<button class="btn btn-secondary" type="submit">
+					<span class="inline-item inline-item-before">
+						<clay:icon symbol="check-circle" />
+					</span>
+					<liferay-ui:message key="run-dry-run" />
+				</button>
+			</form>
+		<%
+		}
+
+		if (dryRunReport != null) {
+		%>
+			<portlet:resourceURL id="downloadDryRunCsv" var="downloadCsvURL" />
+			<portlet:resourceURL id="downloadDryRunJson" var="downloadJsonURL" />
+
+			<a class="btn btn-secondary" href="<%= HtmlUtil.escapeAttribute(downloadCsvURL) %>">
+				<span class="inline-item inline-item-before">
+					<clay:icon symbol="download" />
+				</span>
+				CSV
+			</a>
+
+			<a class="btn btn-secondary" href="<%= HtmlUtil.escapeAttribute(downloadJsonURL) %>">
+				<span class="inline-item inline-item-before">
+					<clay:icon symbol="download" />
+				</span>
+				JSON
+			</a>
+
+			<portlet:renderURL var="continueExecuteURL">
+				<portlet:param name="tabs1" value="execute" />
+			</portlet:renderURL>
+
+			<a class="btn btn-primary" href="<%= HtmlUtil.escapeAttribute(continueExecuteURL) %>">
+				<liferay-ui:message key="continue-to-execute" />
+			</a>
+		<%
+		}
+		%>
+	</div>
+
+	<%
+	if (migrationPlan != null) {
+	%>
+
+		<form action="<%= HtmlUtil.escapeAttribute(saveFieldMappingsURL) %>" method="post">
+			<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
+			<input name="<portlet:namespace />tabs1" type="hidden" value="analyze" />
+
+			<p class="text-secondary" style="font-size:0.85em">
+				<liferay-ui:message key="analyze-plan-info" arguments="<%= migrationPlan.getNamespace() %>" />
+				&mdash; <liferay-ui:message key="analyze-plan-created" />
+				<%= migrationPlan.getCreatedAt() %>
+			</p>
+
+			<%
+			List<EntityMigrationPlan> entityPlans = migrationPlan.getEntityPlans();
+
+			for (int e = 0; e < entityPlans.size(); e++) {
+				EntityMigrationPlan entityPlan = entityPlans.get(e);
+
+				String entityStatus = "success";
+
+				if (entityPlan.blockedCount() > 0) {
+					entityStatus = "danger";
+				}
+				else if (entityPlan.partialCount() > 0) {
+					entityStatus = "warning";
+				}
+
+				long rowCount = (dryRunReport != null)
+					? dryRunReport.getRowCount(entityPlan.getEntityName()) : -1L;
+			%>
+
+				<div class="sheet-section mb-4">
+					<div class="d-flex align-items-center justify-content-between mb-2">
+						<div>
+							<span class="label label-<%= entityStatus %>">
+								<span class="label-item label-item-expand">
+									<%= HtmlUtil.escape(entityPlan.getEntityName()) %>
+								</span>
+							</span>
+							<span class="text-secondary" style="font-size:0.85em;margin-left:8px">
+								&rarr; <strong><%= HtmlUtil.escape(entityPlan.getObjectDefinitionName()) %></strong>
+								&middot; <code><%= HtmlUtil.escape(entityPlan.getTable()) %></code>
+								<%
+								if (rowCount >= 0) {
+								%>
+									&middot; ~<%= rowCount %> <liferay-ui:message key="rows" />
+								<%
+								}
+								%>
+							</span>
+						</div>
+						<span class="text-secondary" style="font-size:0.8em">
+							<%= entityPlan.supportedCount() %> OK /
+							<%= entityPlan.partialCount() %> PARTIAL /
+							<%= entityPlan.blockedCount() %> BLOCKED /
+							<%= entityPlan.skippedCount() %> <liferay-ui:message key="skipped" />
+						</span>
+					</div>
+
+					<%
+					for (String warning : entityPlan.getWarnings()) {
+					%>
+						<clay:stripe displayType="warning" message="<%= HtmlUtil.escape(warning) %>" />
+					<%
+					}
+					%>
+
+					<div class="table-responsive">
+						<table class="table table-sm table-autofit table-hover mb-0">
+							<thead>
+								<tr>
+									<th style="width:32px"><liferay-ui:message key="skip" /></th>
+									<th><liferay-ui:message key="column" /></th>
+									<th><liferay-ui:message key="sb-type" /></th>
+									<th><liferay-ui:message key="status" /></th>
+									<th><liferay-ui:message key="object-field-name" /></th>
+									<th><liferay-ui:message key="business-type" /></th>
+									<th><liferay-ui:message key="reason" /></th>
+								</tr>
+							</thead>
+							<tbody>
+
+								<%
+								List<FieldMapping> fieldMappings = entityPlan.getFieldMappings();
+
+								for (int f = 0; f < fieldMappings.size(); f++) {
+									FieldMapping fm = fieldMappings.get(f);
+
+									String fmStatus = fm.getStatus();
+									String rowStyle = "";
+
+									if (fm.isSkip()) {
+										rowStyle = "opacity:0.5";
+									}
+									else if (TypeMappingEngine.STATUS_BLOCKED.equals(fmStatus)) {
+										rowStyle = "background:#fff5f5";
+									}
+									else if (TypeMappingEngine.STATUS_PARTIAL.equals(fmStatus)) {
+										rowStyle = "background:#fffbf0";
+									}
+
+									String inputPrefix = "e" + e + "f" + f;
+
+									String statusLabel = "success";
+
+									if (TypeMappingEngine.STATUS_BLOCKED.equals(fmStatus)) {
+										statusLabel = "danger";
+									}
+									else if (TypeMappingEngine.STATUS_PARTIAL.equals(fmStatus)) {
+										statusLabel = "warning";
+									}
+								%>
+
+									<tr style="<%= rowStyle %>">
+										<td class="text-center">
+											<input
+												<%= fm.isSkip() ? "checked" : "" %>
+												name="<portlet:namespace /><%= inputPrefix %>_skip"
+												title="<%= LanguageUtil.get(request, "skip") %>"
+												type="checkbox"
+												value="true"
+											/>
+										</td>
+										<td>
+											<code><%= HtmlUtil.escape(fm.getColumnName()) %></code>
+											<%
+											if (fm.isPrimaryKey()) {
+											%>
+												<span class="label label-info" style="font-size:0.7em;margin-left:4px">PK/ERC</span>
+											<%
+											}
+											if (fm.isSystem()) {
+											%>
+												<span class="label label-secondary" style="font-size:0.7em;margin-left:4px">sys</span>
+											<%
+											}
+											%>
+										</td>
+										<td>
+											<code><%= HtmlUtil.escape(fm.getSbType() != null ? fm.getSbType() : "") %></code>
+										</td>
+										<td>
+											<span class="label label-<%= statusLabel %>">
+												<span class="label-item label-item-expand">
+													<%= HtmlUtil.escape(fmStatus) %>
+												</span>
+											</span>
+										</td>
+										<td>
+											<input
+												class="form-control form-control-sm"
+												name="<portlet:namespace /><%= inputPrefix %>_name"
+												style="min-width:120px"
+												type="text"
+												value="<%= HtmlUtil.escapeAttribute(fm.getObjectFieldName()) %>"
+											/>
+										</td>
+										<td>
+											<%= HtmlUtil.escape(fm.getBusinessType() != null ? fm.getBusinessType() : "-") %>
+										</td>
+										<td class="text-secondary" style="font-size:0.85em;max-width:200px">
+											<%= HtmlUtil.escape(fm.getReason() != null ? fm.getReason() : "") %>
+										</td>
+									</tr>
+
+								<%
+								}
+								%>
+
+							</tbody>
+						</table>
+					</div>
+				</div>
+
+			<%
+			}
+			%>
+
+			<button class="btn btn-primary" type="submit">
+				<liferay-ui:message key="save-field-mappings" />
+			</button>
+		</form>
+
+	<%
+	}
+	%>
+
+<%
+}
+%>

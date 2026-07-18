@@ -5,6 +5,9 @@ import com.liferay.portal.kernel.util.PropsKeys;
 import com.liferay.portal.kernel.util.PropsUtil;
 import com.liferay.portal.kernel.util.ReleaseInfo;
 
+import com.morphix.web.execute.MorphixJobStore;
+import com.morphix.web.execute.MorphixObjectServices;
+
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
 
@@ -25,6 +28,9 @@ public final class MorphixReadiness {
 		info.put(
 			"morphix.read.only",
 			String.valueOf(MorphixSettings.isReadOnly()));
+		info.put(
+			"morphix.batch.size",
+			String.valueOf(MorphixSettings.getBatchSize()));
 
 		try (Connection connection = DataAccess.getConnection()) {
 			DatabaseMetaData metaData = connection.getMetaData();
@@ -39,8 +45,13 @@ public final class MorphixReadiness {
 			info.put("db.error", exception.getMessage());
 		}
 
-		info.put("objects.api", "pending-check");
-		info.put("open.jobs", "0");
+		info.put(
+			"objects.api",
+			MorphixObjectServices.isObjectsAvailable() ? "available" : "unavailable");
+
+		int openJobs = MorphixJobStore.getOpen().size();
+
+		info.put("open.jobs", String.valueOf(openJobs));
 
 		return info;
 	}

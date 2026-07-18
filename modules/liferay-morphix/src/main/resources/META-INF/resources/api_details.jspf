@@ -1,0 +1,136 @@
+<%
+String morphixPortalURL = themeDisplay.getPortalURL();
+boolean morphixHasApiLinks = false;
+
+if (migrationPlan != null) {
+	for (EntityMigrationPlan apiEntityPlan : migrationPlan.getEntityPlans()) {
+		if (Validator.isNotNull(apiEntityPlan.getRestContextPath()) ||
+			(apiEntityPlan.getObjectDefinitionId() > 0)) {
+
+			morphixHasApiLinks = true;
+
+			break;
+		}
+	}
+}
+
+if (morphixHasApiLinks) {
+%>
+	<div class="sheet-section mt-4" id="<portlet:namespace />apiDetails">
+		<h3 class="sheet-subtitle">
+			<liferay-ui:message key="api-details" />
+		</h3>
+
+		<p class="sheet-text text-secondary">
+			<liferay-ui:message key="api-details-help" />
+		</p>
+
+		<div class="mb-3">
+			<a
+				class="btn btn-secondary btn-sm"
+				href="<%= HtmlUtil.escapeAttribute(morphixPortalURL + "/o/api") %>"
+				rel="noopener noreferrer"
+				target="_blank"
+			>
+				<span class="inline-item inline-item-before">
+					<clay:icon symbol="shortcut" />
+				</span>
+				<liferay-ui:message key="open-api-explorer" />
+			</a>
+		</div>
+
+		<div class="table-responsive">
+			<table class="table table-autofit table-list table-hover table-striped mb-0">
+				<thead>
+					<tr>
+						<th><liferay-ui:message key="entity" /></th>
+						<th><liferay-ui:message key="object" /></th>
+						<th><liferay-ui:message key="rest-endpoint" /></th>
+						<th><liferay-ui:message key="api-details" /></th>
+					</tr>
+				</thead>
+				<tbody>
+					<%
+					for (EntityMigrationPlan apiEntityPlan :
+							migrationPlan.getEntityPlans()) {
+
+						String restPath = apiEntityPlan.getRestContextPath();
+
+						if (Validator.isNull(restPath) &&
+							(apiEntityPlan.getObjectDefinitionId() > 0)) {
+
+							restPath =
+								"/c/" +
+								apiEntityPlan.getObjectDefinitionName().
+									toLowerCase() + "s";
+						}
+
+						if (Validator.isNull(restPath)) {
+							continue;
+						}
+
+						String restBaseURL = MorphixObjectApiLinks.restBaseURL(
+							morphixPortalURL, restPath);
+						String openApiURL = MorphixObjectApiLinks.openApiURL(
+							morphixPortalURL, restPath);
+						String apiExplorerURL =
+							MorphixObjectApiLinks.apiExplorerURL(
+								morphixPortalURL, restPath);
+					%>
+						<tr>
+							<td>
+								<strong><%= HtmlUtil.escape(apiEntityPlan.getEntityName()) %></strong>
+							</td>
+							<td>
+								<code><%= HtmlUtil.escape(apiEntityPlan.getObjectDefinitionName()) %></code>
+								<%
+								if (apiEntityPlan.getObjectDefinitionId() > 0) {
+								%>
+									<span class="text-secondary">
+										#<%= apiEntityPlan.getObjectDefinitionId() %>
+									</span>
+								<%
+								}
+								%>
+							</td>
+							<td>
+								<a
+									href="<%= HtmlUtil.escapeAttribute(restBaseURL) %>"
+									rel="noopener noreferrer"
+									target="_blank"
+								>
+									<code><%= HtmlUtil.escape(restPath) %></code>
+								</a>
+							</td>
+							<td>
+								<a
+									class="btn btn-primary btn-sm"
+									href="<%= HtmlUtil.escapeAttribute(apiExplorerURL) %>"
+									rel="noopener noreferrer"
+									target="_blank"
+								>
+									<span class="inline-item inline-item-before">
+										<clay:icon symbol="code" />
+									</span>
+									<liferay-ui:message key="view-in-api-explorer" />
+								</a>
+								<a
+									class="btn btn-secondary btn-sm ml-1"
+									href="<%= HtmlUtil.escapeAttribute(openApiURL) %>"
+									rel="noopener noreferrer"
+									target="_blank"
+								>
+									OpenAPI
+								</a>
+							</td>
+						</tr>
+					<%
+					}
+					%>
+				</tbody>
+			</table>
+		</div>
+	</div>
+<%
+}
+%>

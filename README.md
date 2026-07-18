@@ -3,7 +3,8 @@
 **Product:** Morphix (Service Builder → Liferay Objects)  
 **Module:** `modules/liferay-morphix` (`com.morphix.web` **1.0.0**)  
 **Control Panel:** Objects → **Morphix**  
-**Target:** Liferay DXP 2026.Q2.x
+**Target:** Liferay DXP 2026.Q2.x  
+**Status:** ✅ **v1.0 complete**
 
 ## What this is
 
@@ -11,24 +12,37 @@ Clay / Lexicon Control Panel workbench to morph Service Builder models into Life
 
 Feature plan: [`../SERVICE-BUILDER-TO-OBJECTS-FEATURES.md`](../SERVICE-BUILDER-TO-OBJECTS-FEATURES.md)
 
-## Current status (v1.0 shell)
+## v1.0 tabs
 
 | Tab | Status |
 |-----|--------|
-| Overview | Readiness snapshot (release, home, DB, read-only) |
-| Discover / Analyze / Execute / Reconcile | Placeholder (next increments) |
+| Overview | Readiness (DXP, DB, Objects API, jobs, read-only) |
+| Discover | Templates (Low/Med/High), upload `service.xml`, namespace list, entity discovery |
+| Analyze | Support matrix, field mapping, dry-run + CSV/JSON export |
+| Execute | Create Objects / Migrate / Both — confirm token, batch jobs, quarantine |
+| Reconcile | SB vs Object counts + ERC sample, CSV export |
 | Audit | JSONL audit under `data/morphix/audit.jsonl` |
-| Settings | Shows `morphix.read.only` |
+| Settings | `morphix.read.only`, batch size, confirm token |
+
+## End-to-end pilot
+
+1. Discover → download **Low** template (or upload your `service.xml`) → **Upload and Discover**  
+2. Analyze → **Build plan** → review matrix → **Dry-run**  
+3. Execute → action **Create + Migrate** → confirm token `I_UNDERSTAND` → start  
+4. Reconcile → run and check pass/fail  
+5. Audit → confirm actions logged  
+
+> Data migrate needs the Service Builder tables present in the portal DB (deployed SB module). Create-only works from `service.xml` alone.
 
 ## Security
 
-- Company admin / omniadmin only
-- Guest blocked from Control Panel access
-- Optional read-only mode:
+- Company admin / omniadmin only  
+- Confirm token `I_UNDERSTAND` for execute  
+- Optional read-only:
 
 ```properties
-# portal-ext.properties
 morphix.read.only=true
+morphix.batch.size=100
 ```
 
 ## Build & deploy
@@ -39,13 +53,6 @@ cd morphix
 ```
 
 `liferay.workspace.home.dir` in `gradle.properties` must point at your DXP home (default `../liferay-dxp`).
-
-## End-to-end check
-
-1. Sign in as administrator  
-2. Control Panel → **Objects** → **Morphix**  
-3. Confirm Overview readiness values  
-4. Open Audit / Settings tabs  
 
 ## License
 

@@ -55,3 +55,130 @@
 .liferay-morphix-portlet .clay-stripe {
 	margin-bottom: 1rem;
 }
+
+.liferay-morphix-portlet .morphix-tabs .nav-link.disabled,
+.morphix-app .morphix-tabs .nav-link.disabled {
+	color: #a7a9bc;
+	cursor: not-allowed;
+	opacity: 0.65;
+	pointer-events: none;
+}
+
+.liferay-morphix-portlet .morphix-job-running,
+.morphix-app .morphix-job-running {
+	align-items: center;
+	display: flex;
+	flex-wrap: wrap;
+}
+
+.liferay-morphix-portlet .morphix-job-running .loading-animation,
+.morphix-app .morphix-job-running .loading-animation {
+	display: inline-block;
+	flex-shrink: 0;
+}
+
+.liferay-morphix-portlet .morphix-discover-layout,
+.morphix-app .morphix-discover-layout {
+	align-items: stretch;
+	margin-left: 0;
+	margin-right: 0;
+	overflow: visible;
+}
+
+.liferay-morphix-portlet .morphix-discover-layout > [class*="col-"],
+.morphix-app .morphix-discover-layout > [class*="col-"] {
+	padding-left: 0.75rem;
+	padding-right: 0.75rem;
+}
+
+.liferay-morphix-portlet .morphix-upload-section,
+.liferay-morphix-portlet .morphix-templates-section,
+.morphix-app .morphix-upload-section,
+.morphix-app .morphix-templates-section {
+	border: 1px solid #e7e7ed;
+	border-radius: 0.5rem;
+	padding: 1.25rem;
+}
+
+.liferay-morphix-portlet .morphix-templates-section .sheet-subtitle,
+.morphix-app .morphix-templates-section .sheet-subtitle,
+.liferay-morphix-portlet .morphix-upload-section .sheet-subtitle,
+.morphix-app .morphix-upload-section .sheet-subtitle {
+	font-size: 1.125rem;
+	font-weight: 700;
+	margin-bottom: 0.5rem;
+}
+
+.liferay-morphix-portlet .morphix-template-list,
+.morphix-app .morphix-template-list {
+	overflow: visible;
+}
+
+.liferay-morphix-portlet .morphix-template-list .list-group-item,
+.morphix-app .morphix-template-list .list-group-item {
+	border-left: 0;
+	border-right: 0;
+	padding-left: 0;
+	padding-right: 0;
+}
+
+.liferay-morphix-portlet .morphix-template-list .list-group-item:first-child,
+.morphix-app .morphix-template-list .list-group-item:first-child {
+	border-top: 0;
+	padding-top: 0;
+}
+
+.liferay-morphix-portlet .morphix-template-list .list-group-item:last-child,
+.morphix-app .morphix-template-list .list-group-item:last-child {
+	border-bottom: 0;
+	padding-bottom: 0;
+}
+
+.liferay-morphix-portlet .morphix-templates-section .btn .lexicon-icon,
+.morphix-app .morphix-templates-section .btn .lexicon-icon {
+	height: 0.875rem;
+	margin-top: -2px;
+	width: 0.875rem;
+}
+
+@media (max-width: 991.98px) {
+	.liferay-morphix-portlet .morphix-discover-layout > [class*="col-"],
+	.morphix-app .morphix-discover-layout > [class*="col-"] {
+		padding-left: 0;
+		padding-right: 0;
+	}
+}
+
+/* Execute / Reconcile: keep tables and action rows stable */
+.liferay-morphix-portlet .morphix-tab-content .d-flex.gap-2,
+.morphix-app .morphix-tab-content .d-flex.gap-2 {
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 0.5rem !important;
+}
+
+.liferay-morphix-portlet .morphix-tab-content .table-responsive,
+.morphix-app .morphix-tab-content .table-responsive {
+	margin-top: 0.75rem;
+	overflow-x: auto;
+	-webkit-overflow-scrolling: touch;
+}
+
+.liferay-morphix-portlet .morphix-tab-content .table th,
+.liferay-morphix-portlet .morphix-tab-content .table td,
+.morphix-app .morphix-tab-content .table th,
+.morphix-app .morphix-tab-content .table td {
+	vertical-align: middle;
+	word-break: break-word;
+}
+
+.liferay-morphix-portlet .morphix-tab-content .table td code,
+.morphix-app .morphix-tab-content .table td code {
+	color: inherit;
+	white-space: nowrap;
+}
+
+.liferay-morphix-portlet .morphix-tab-content .alert,
+.morphix-app .morphix-tab-content .alert {
+	margin-bottom: 1rem;
+}
