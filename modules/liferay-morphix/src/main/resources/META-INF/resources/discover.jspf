@@ -10,136 +10,127 @@ ServiceXmlDiscovery serviceXmlDiscovery =
 	(ServiceXmlDiscovery)request.getAttribute("serviceXmlDiscovery");
 %>
 
-<div class="sheet-text mb-3">
-	<liferay-ui:message key="discover-help" />
-</div>
+<div class="row mb-4">
+	<div class="col-lg-6 mb-4 mb-lg-0">
+		<div class="card h-100">
+			<div class="card-header">
+				<h2 class="card-title">
+					<liferay-ui:message key="upload-service-xml" />
+				</h2>
+			</div>
 
-<div class="row morphix-discover-layout">
-	<div class="col-lg-5 col-md-12 mb-4 mb-lg-0">
-		<div class="sheet-section morphix-upload-section h-100">
-			<h3 class="sheet-subtitle">
-				<liferay-ui:message key="upload-service-xml" />
-			</h3>
+			<div class="card-body d-flex flex-column justify-content-between">
+				<portlet:actionURL name="uploadServiceXml" var="uploadServiceXmlURL" />
 
-			<p class="sheet-text text-secondary mb-3">
-				<liferay-ui:message key="upload-service-xml-help" />
-			</p>
+				<form
+					action="<%= HtmlUtil.escapeAttribute(uploadServiceXmlURL) %>"
+					enctype="multipart/form-data"
+					method="post"
+				>
+					<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
+					<input name="<portlet:namespace />tabs1" type="hidden" value="discover" />
 
-			<portlet:actionURL name="uploadServiceXml" var="uploadServiceXmlURL" />
+					<div class="form-group">
+						<label class="control-label" for="<portlet:namespace />serviceXmlFile">
+							<liferay-ui:message key="service-xml-file" />
+						</label>
 
-			<form
-				action="<%= HtmlUtil.escapeAttribute(uploadServiceXmlURL) %>"
-				enctype="multipart/form-data"
-				method="post"
-			>
-				<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
-				<input name="<portlet:namespace />tabs1" type="hidden" value="discover" />
+						<input
+							accept=".xml,text/xml,application/xml"
+							class="form-control-file"
+							id="<portlet:namespace />serviceXmlFile"
+							name="<portlet:namespace />serviceXmlFile"
+							required
+							type="file"
+						/>
 
-				<div class="form-group">
-					<label class="control-label" for="<portlet:namespace />serviceXmlFile">
-						<liferay-ui:message key="service-xml-file" />
-					</label>
+						<small class="form-text text-muted">
+							<liferay-ui:message key="service-xml-file-help" />
+						</small>
+					</div>
 
-					<input
-						accept=".xml,text/xml,application/xml"
-						class="form-control-file"
-						id="<portlet:namespace />serviceXmlFile"
-						name="<portlet:namespace />serviceXmlFile"
-						required
-						type="file"
-					/>
-
-					<p class="form-text text-secondary mb-0">
-						<liferay-ui:message key="service-xml-file-help" />
-					</p>
-				</div>
-
-				<button class="btn btn-primary" type="submit">
-					<span class="inline-item inline-item-before">
-						<clay:icon symbol="upload" />
-					</span>
-					<liferay-ui:message key="upload-and-discover" />
-				</button>
-			</form>
+					<button class="btn btn-primary" type="submit">
+						<clay:icon class="mr-1" symbol="upload" />
+						<liferay-ui:message key="upload-and-discover" />
+					</button>
+				</form>
+			</div>
 		</div>
 	</div>
 
-	<div class="col-lg-7 col-md-12">
-		<div class="sheet-section morphix-templates-section h-100">
-			<h3 class="sheet-subtitle">
-				<liferay-ui:message key="sample-service-xml-templates" />
-			</h3>
+	<div class="col-lg-6">
+		<div class="card h-100">
+			<div class="card-header">
+				<h2 class="card-title">
+					<liferay-ui:message key="sample-service-xml-templates" />
+				</h2>
+			</div>
 
-			<p class="sheet-text text-secondary mb-3">
-				<liferay-ui:message key="sample-service-xml-templates-help" />
-			</p>
+			<div class="card-body p-0">
+				<ul class="list-group list-group-flush">
 
-			<ul class="list-group morphix-template-list mb-0">
+					<%
+					for (String level : serviceXmlTemplateLevels) {
+						Map<String, String> metadata =
+							com.morphix.web.util.ServiceXmlTemplates.getMetadata(
+								level);
 
-				<%
-				for (String level : serviceXmlTemplateLevels) {
-					Map<String, String> metadata =
-						com.morphix.web.util.ServiceXmlTemplates.getMetadata(
-							level);
+						String labelKey = "complexity-" + level;
+						String displayType = "secondary";
 
-					String labelKey = "complexity-" + level;
-					String displayType = "secondary";
+						if ("low".equals(level)) {
+							displayType = "success";
+						}
+						else if ("medium".equals(level)) {
+							displayType = "warning";
+						}
+						else if ("high".equals(level)) {
+							displayType = "danger";
+						}
+					%>
 
-					if ("low".equals(level)) {
-						displayType = "success";
-					}
-					else if ("medium".equals(level)) {
-						displayType = "warning";
-					}
-					else if ("high".equals(level)) {
-						displayType = "danger";
-					}
-				%>
-
-					<li class="list-group-item">
-						<div class="autofit-row autofit-row-center">
-							<div class="autofit-col autofit-col-expand">
-								<div class="autofit-section">
-									<span class="label label-<%= displayType %> mb-1">
+						<li class="list-group-item d-flex align-items-center justify-content-between py-3">
+							<div>
+								<div class="d-flex align-items-center mb-1">
+									<span class="label label-<%= displayType %> mr-2">
 										<span class="label-item label-item-expand">
 											<liferay-ui:message key="<%= labelKey %>" />
 										</span>
 									</span>
-
-									<div class="text-secondary" style="font-size:0.875rem">
-										<%= HtmlUtil.escape(metadata.get("entities")) %>
-										· <%= HtmlUtil.escape(metadata.get("relationships")) %>
-									</div>
-
-									<div class="text-secondary" style="font-size:0.8rem">
-										<%= HtmlUtil.escape(metadata.get("focus")) %>
-									</div>
+									<strong><%= HtmlUtil.escape(metadata.get("entities")) %></strong>
+								</div>
+								<div class="text-secondary small">
+									<%= HtmlUtil.escape(metadata.get("focus")) %>
+									<%
+									if (Validator.isNotNull(metadata.get("relationships")) &&
+										!"None".equals(metadata.get("relationships"))) {
+									%>
+										&middot; <%= HtmlUtil.escape(metadata.get("relationships")) %>
+									<%
+									}
+									%>
 								</div>
 							</div>
 
-							<div class="autofit-col">
-								<portlet:resourceURL id="downloadServiceXmlTemplate" var="downloadTemplateURL">
-									<portlet:param name="level" value="<%= level %>" />
-								</portlet:resourceURL>
+							<portlet:resourceURL id="downloadServiceXmlTemplate" var="downloadTemplateURL">
+								<portlet:param name="level" value="<%= level %>" />
+							</portlet:resourceURL>
 
-								<a
-									class="btn btn-secondary btn-sm"
-									href="<%= HtmlUtil.escapeAttribute(downloadTemplateURL) %>"
-								>
-									<span class="inline-item inline-item-before">
-										<clay:icon symbol="download" />
-									</span>
-									<liferay-ui:message key="download" />
-								</a>
-							</div>
-						</div>
-					</li>
+							<a
+								class="btn btn-outline-secondary btn-sm"
+								href="<%= HtmlUtil.escapeAttribute(downloadTemplateURL) %>"
+							>
+								<clay:icon class="mr-1" symbol="download" />
+								<liferay-ui:message key="download" />
+							</a>
+						</li>
 
-				<%
-				}
-				%>
+					<%
+					}
+					%>
 
-			</ul>
+				</ul>
+			</div>
 		</div>
 	</div>
 </div>
@@ -148,40 +139,34 @@ ServiceXmlDiscovery serviceXmlDiscovery =
 if (serviceXmlDiscovery != null) {
 %>
 
-	<div class="sheet-section mt-4" id="<portlet:namespace />discoveryResults">
-		<clay:stripe
-			displayType="success"
-			message='<%= LanguageUtil.get(request, "wizard-discover-complete") %>'
-		/>
-
-		<div class="d-flex flex-wrap align-items-center justify-content-between mb-3">
+	<div class="card mb-4" id="<portlet:namespace />discoveryResults">
+		<div class="card-header d-flex align-items-center justify-content-between">
 			<div>
-				<h3 class="sheet-subtitle mb-1">
+				<h2 class="card-title mb-1">
 					<liferay-ui:message key="discovered-entities" />
-				</h3>
-
-				<p class="sheet-text text-secondary mb-0">
+				</h2>
+				<span class="text-secondary small">
 					<strong><%= HtmlUtil.escape(serviceXmlDiscovery.getFileName()) %></strong>
-					· namespace <code><%= HtmlUtil.escape(serviceXmlDiscovery.getNamespace()) %></code>
-					· package <code><%= HtmlUtil.escape(serviceXmlDiscovery.getPackagePath()) %></code>
-				</p>
+					&middot; namespace <code><%= HtmlUtil.escape(serviceXmlDiscovery.getNamespace()) %></code>
+					&middot; package <code><%= HtmlUtil.escape(serviceXmlDiscovery.getPackagePath()) %></code>
+				</span>
 			</div>
 
-			<div class="d-flex flex-wrap gap-2">
+			<div class="d-flex align-items-center">
 				<portlet:renderURL var="continueAnalyzeURL">
 					<portlet:param name="tabs1" value="analyze" />
 				</portlet:renderURL>
 
-				<a class="btn btn-primary btn-sm" href="<%= HtmlUtil.escapeAttribute(continueAnalyzeURL) %>">
+				<a class="btn btn-primary btn-sm mr-2" href="<%= HtmlUtil.escapeAttribute(continueAnalyzeURL) %>">
 					<liferay-ui:message key="continue-to-analyze" />
 				</a>
 
 				<portlet:actionURL name="clearServiceXmlDiscovery" var="clearDiscoveryURL" />
 
-				<form action="<%= HtmlUtil.escapeAttribute(clearDiscoveryURL) %>" method="post">
+				<form action="<%= HtmlUtil.escapeAttribute(clearDiscoveryURL) %>" method="post" class="mb-0">
 					<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
 					<input name="<portlet:namespace />tabs1" type="hidden" value="discover" />
-					<button class="btn btn-sm btn-secondary" type="submit">
+					<button class="btn btn-sm btn-outline-secondary" type="submit">
 						<liferay-ui:message key="clear-discovery" />
 					</button>
 				</form>
@@ -191,16 +176,18 @@ if (serviceXmlDiscovery != null) {
 		<%
 		for (String warning : serviceXmlDiscovery.getWarnings()) {
 		%>
-			<clay:stripe
-				displayType="warning"
-				message="<%= HtmlUtil.escape(warning) %>"
-			/>
+			<div class="p-3 pb-0">
+				<clay:stripe
+					displayType="warning"
+					message="<%= HtmlUtil.escape(warning) %>"
+				/>
+			</div>
 		<%
 		}
 		%>
 
 		<div class="table-responsive">
-			<table class="table table-autofit table-list table-hover table-striped mb-0">
+			<table class="table table-autofit table-hover table-striped mb-0">
 				<thead>
 					<tr>
 						<th class="table-cell-expand-small">
@@ -241,7 +228,7 @@ if (serviceXmlDiscovery != null) {
 							}
 
 							if (Validator.isNotNull(column.getRelatedEntity())) {
-								summary.append(" → ");
+								summary.append(" &rarr; ");
 								summary.append(column.getRelatedEntity());
 							}
 
@@ -254,8 +241,8 @@ if (serviceXmlDiscovery != null) {
 					%>
 
 						<tr>
-							<td class="table-cell-expand-small">
-								<strong><%= HtmlUtil.escape(entity.getName()) %></strong>
+							<td class="table-cell-expand-small font-weight-bold">
+								<%= HtmlUtil.escape(entity.getName()) %>
 							</td>
 							<td class="table-cell-expand-small">
 								<code><%= HtmlUtil.escape(entity.getTable()) %></code>

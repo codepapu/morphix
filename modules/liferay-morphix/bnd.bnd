@@ -1,16 +1,20 @@
 Bundle-Name: Morphix
 Bundle-SymbolicName: com.morphix.web
-Bundle-Version: 1.0.0
+Bundle-Version: 2.0.0
 Web-ContextPath: /liferay-morphix
 -dsannotations-options: inherit
 Import-Package:\
 	com.liferay.application.list;version="[1.0,99)",\
 	com.liferay.frontend.taglib.clay.servlet.taglib.util;version="[1.0,99)",\
+	com.liferay.list.type.model;version="[1.0,99)";resolution:=optional,\
+	com.liferay.list.type.service;version="[1.0,99)";resolution:=optional,\
 	com.liferay.object.constants;version="[1.0,99)";resolution:=optional,\
+	com.liferay.object.field.util;version="[1.0,99)";resolution:=optional,\
 	com.liferay.object.model;version="[1.0,99)";resolution:=optional,\
 	com.liferay.object.service;version="[1.0,99)";resolution:=optional,\
 	com.liferay.petra.string;version="[1.0,99)",\
 	com.liferay.portal.kernel.dao.jdbc;version="[1.0,99)",\
+	com.liferay.portal.kernel.dao.orm;version="[1.0,99)",\
 	com.liferay.portal.kernel.exception;version="[1.0,99)",\
 	com.liferay.portal.kernel.json;version="[1.0,99)",\
 	com.liferay.portal.kernel.language;version="[1.0,99)",\
@@ -28,4 +32,6 @@ Import-Package:\
 	!javax.servlet.*,\
 	jakarta.servlet;version="[6.0,7)",\
 	jakarta.servlet.http;version="[6.0,7)",\
+	jakarta.ws.rs;version="[3.0,4)";resolution:=optional,\
+	jakarta.ws.rs.core;version="[3.0,4)";resolution:=optional,\
 	*

@@ -19,12 +19,20 @@ public class FieldMapping implements Serializable {
 		return _dbType;
 	}
 
+	public long getListTypeDefinitionId() {
+		return _listTypeDefinitionId;
+	}
+
 	public String getObjectFieldName() {
 		return _objectFieldName;
 	}
 
 	public String getReason() {
 		return _reason;
+	}
+
+	public String getRelatedEntity() {
+		return _relatedEntity;
 	}
 
 	public String getSbType() {
@@ -35,8 +43,16 @@ public class FieldMapping implements Serializable {
 		return _status;
 	}
 
+	public boolean isPicklist() {
+		return _picklist;
+	}
+
 	public boolean isPrimaryKey() {
 		return _primaryKey;
+	}
+
+	public boolean isRelationship() {
+		return _relationship;
 	}
 
 	public boolean isRequired() {
@@ -53,6 +69,29 @@ public class FieldMapping implements Serializable {
 
 	public boolean isUnique() {
 		return _unique;
+	}
+
+	/**
+	 * Whether this column can become a custom Object field (scalar/picklist).
+	 * PK, system, relationship, and BLOCKED columns never qualify — even if
+	 * the Analyze skip checkbox was cleared.
+	 */
+	public boolean isObjectFieldCandidate() {
+		if (_primaryKey || _system || _relationship) {
+			return false;
+		}
+
+		if (TypeMappingEngine.STATUS_BLOCKED.equals(_status)) {
+			return false;
+		}
+
+		return (_businessType != null) && !_businessType.isEmpty() &&
+			(_dbType != null) && !_dbType.isEmpty() &&
+			(_objectFieldName != null) && !_objectFieldName.isEmpty();
+	}
+
+	public void setListTypeDefinitionId(long listTypeDefinitionId) {
+		_listTypeDefinitionId = listTypeDefinitionId;
 	}
 
 	public void setObjectFieldName(String objectFieldName) {
@@ -90,6 +129,11 @@ public class FieldMapping implements Serializable {
 			return this;
 		}
 
+		public Builder picklist(boolean picklist) {
+			_fieldMapping._picklist = picklist;
+			return this;
+		}
+
 		public Builder primaryKey(boolean primaryKey) {
 			_fieldMapping._primaryKey = primaryKey;
 			return this;
@@ -97,6 +141,16 @@ public class FieldMapping implements Serializable {
 
 		public Builder reason(String reason) {
 			_fieldMapping._reason = reason;
+			return this;
+		}
+
+		public Builder relatedEntity(String relatedEntity) {
+			_fieldMapping._relatedEntity = relatedEntity;
+			return this;
+		}
+
+		public Builder relationship(boolean relationship) {
+			_fieldMapping._relationship = relationship;
 			return this;
 		}
 
@@ -141,9 +195,13 @@ public class FieldMapping implements Serializable {
 	private String _businessType;
 	private String _columnName;
 	private String _dbType;
+	private long _listTypeDefinitionId;
 	private String _objectFieldName;
+	private boolean _picklist;
 	private boolean _primaryKey;
 	private String _reason;
+	private String _relatedEntity;
+	private boolean _relationship;
 	private boolean _required;
 	private String _sbType;
 	private boolean _skip;

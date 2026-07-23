@@ -16,31 +16,32 @@ if (migrationPlan != null) {
 
 if (morphixHasApiLinks) {
 %>
-	<div class="sheet-section mt-4" id="<portlet:namespace />apiDetails">
-		<h3 class="sheet-subtitle">
-			<liferay-ui:message key="api-details" />
-		</h3>
-
-		<p class="sheet-text text-secondary">
-			<liferay-ui:message key="api-details-help" />
-		</p>
-
-		<div class="mb-3">
-			<a
-				class="btn btn-secondary btn-sm"
-				href="<%= HtmlUtil.escapeAttribute(morphixPortalURL + "/o/api") %>"
-				rel="noopener noreferrer"
-				target="_blank"
-			>
-				<span class="inline-item inline-item-before">
-					<clay:icon symbol="shortcut" />
+	<div class="card mb-4" id="<portlet:namespace />apiDetails">
+		<div class="card-header d-flex align-items-center justify-content-between">
+			<div>
+				<h2 class="card-title">
+					<liferay-ui:message key="api-details" />
+				</h2>
+				<span class="text-secondary small">
+					<liferay-ui:message key="api-details-help" />
 				</span>
-				<liferay-ui:message key="open-api-explorer" />
-			</a>
+			</div>
+
+			<div>
+				<a
+					class="btn btn-outline-secondary btn-sm"
+					href="<%= HtmlUtil.escapeAttribute(morphixPortalURL + "/o/api") %>"
+					rel="noopener noreferrer"
+					target="_blank"
+				>
+					<clay:icon class="mr-1" symbol="shortcut" />
+					<liferay-ui:message key="open-api-explorer" />
+				</a>
+			</div>
 		</div>
 
 		<div class="table-responsive">
-			<table class="table table-autofit table-list table-hover table-striped mb-0">
+			<table class="table table-autofit table-hover table-striped mb-0">
 				<thead>
 					<tr>
 						<th><liferay-ui:message key="entity" /></th>
@@ -78,15 +79,28 @@ if (morphixHasApiLinks) {
 								morphixPortalURL, restPath);
 					%>
 						<tr>
-							<td>
-								<strong><%= HtmlUtil.escape(apiEntityPlan.getEntityName()) %></strong>
+							<td class="font-weight-bold">
+								<%= HtmlUtil.escape(apiEntityPlan.getEntityName()) %>
+								<%
+								if (Validator.isNotNull(apiEntityPlan.getSmokeResult())) {
+								%>
+									<div class="mt-1">
+										<span class="label label-<%= apiEntityPlan.getSmokeResult().startsWith("PASS") ? "success" : "danger" %>">
+											<span class="label-item label-item-expand">
+												<%= HtmlUtil.escape(apiEntityPlan.getSmokeResult()) %>
+											</span>
+										</span>
+									</div>
+								<%
+								}
+								%>
 							</td>
 							<td>
 								<code><%= HtmlUtil.escape(apiEntityPlan.getObjectDefinitionName()) %></code>
 								<%
 								if (apiEntityPlan.getObjectDefinitionId() > 0) {
 								%>
-									<span class="text-secondary">
+									<span class="text-secondary small">
 										#<%= apiEntityPlan.getObjectDefinitionId() %>
 									</span>
 								<%
@@ -103,25 +117,25 @@ if (morphixHasApiLinks) {
 								</a>
 							</td>
 							<td>
-								<a
-									class="btn btn-primary btn-sm"
-									href="<%= HtmlUtil.escapeAttribute(apiExplorerURL) %>"
-									rel="noopener noreferrer"
-									target="_blank"
-								>
-									<span class="inline-item inline-item-before">
-										<clay:icon symbol="code" />
-									</span>
-									<liferay-ui:message key="view-in-api-explorer" />
-								</a>
-								<a
-									class="btn btn-secondary btn-sm ml-1"
-									href="<%= HtmlUtil.escapeAttribute(openApiURL) %>"
-									rel="noopener noreferrer"
-									target="_blank"
-								>
-									OpenAPI
-								</a>
+								<div class="d-flex align-items-center" style="gap: 0.35rem;">
+									<a
+										class="btn btn-primary btn-sm"
+										href="<%= HtmlUtil.escapeAttribute(apiExplorerURL) %>"
+										rel="noopener noreferrer"
+										target="_blank"
+									>
+										<clay:icon class="mr-1" symbol="code" />
+										<liferay-ui:message key="view-in-api-explorer" />
+									</a>
+									<a
+										class="btn btn-outline-secondary btn-sm"
+										href="<%= HtmlUtil.escapeAttribute(openApiURL) %>"
+										rel="noopener noreferrer"
+										target="_blank"
+									>
+										OpenAPI
+									</a>
+								</div>
 							</td>
 						</tr>
 					<%

@@ -18,35 +18,35 @@ String morphixDefaultFolderName = GetterUtil.getString(
 boolean morphixHasOpenJobs = MorphixJobStore.hasOpenJobs();
 %>
 
-<div class="sheet-text mb-3">
-	<liferay-ui:message key="execute-help" />
-</div>
-
 <%
 if (morphixHasOpenJobs) {
 %>
 	<div
-		class="alert alert-info morphix-job-running"
+		class="alert alert-info d-flex align-items-center mb-4"
 		id="<portlet:namespace />jobRunningBanner"
 		role="status"
 	>
 		<span
 			aria-hidden="true"
-			class="loading-animation loading-animation-secondary mr-2"
+			class="loading-animation loading-animation-primary mr-3"
 		></span>
-		<strong><liferay-ui:message key="job-running-title" /></strong>
-		<span class="ml-1">
-			<liferay-ui:message key="job-running-help" />
-		</span>
+		<div>
+			<h5 class="alert-title font-weight-bold mb-1">
+				<liferay-ui:message key="job-running-title" />
+			</h5>
+			<p class="mb-0 small text-secondary">
+				<liferay-ui:message key="job-running-help" />
+				<liferay-ui:message key="job-running-form-locked" />
+			</p>
+		</div>
 	</div>
 <%
 }
-%>
 
-<%
 if (!objectsApiAvailable) {
 %>
 	<clay:stripe
+		class="mb-4"
 		displayType="danger"
 		message='<%= LanguageUtil.get(request, "objects-api-unavailable") %>'
 	/>
@@ -56,6 +56,7 @@ if (!objectsApiAvailable) {
 if (morphixReadOnly) {
 %>
 	<clay:stripe
+		class="mb-4"
 		displayType="warning"
 		message='<%= LanguageUtil.get(request, "read-only-on") %>'
 	/>
@@ -65,6 +66,7 @@ if (morphixReadOnly) {
 if (migrationPlan == null) {
 %>
 	<clay:stripe
+		class="mb-4"
 		displayType="info"
 		message='<%= LanguageUtil.get(request, "no-plan-found") %>'
 	/>
@@ -75,78 +77,220 @@ else if (objectsApiAvailable && !morphixReadOnly && !morphixHasOpenJobs) {
 
 	<portlet:actionURL name="executeMigration" var="executeURL" />
 
-	<div class="sheet-section mb-4">
-		<h3 class="sheet-subtitle">
-			<liferay-ui:message key="execute-config" />
-		</h3>
+	<form action="<%= HtmlUtil.escapeAttribute(executeURL) %>" method="post" id="<portlet:namespace />executeForm">
+		<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
+		<input name="<portlet:namespace />tabs1" type="hidden" value="execute" />
 
-		<form action="<%= HtmlUtil.escapeAttribute(executeURL) %>" method="post" id="<portlet:namespace />executeForm">
-			<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
-			<input name="<portlet:namespace />tabs1" type="hidden" value="execute" />
+		<div class="card mb-4">
+			<div class="card-header">
+				<h2 class="card-title">
+					<liferay-ui:message key="execute-config" />
+				</h2>
+				<span class="text-secondary small">
+					<liferay-ui:message key="execute-config-help" />
+				</span>
+			</div>
 
-			<div class="row">
-				<div class="col-md-4">
-					<div class="form-group">
-						<label class="control-label">
-							<liferay-ui:message key="action" />
-						</label>
-						<select class="form-control" name="<portlet:namespace />action">
-							<option value="create">
-								<liferay-ui:message key="action-create" />
-							</option>
-							<option value="migrate">
-								<liferay-ui:message key="action-migrate" />
-							</option>
-							<option value="createAndMigrate" selected>
-								<liferay-ui:message key="action-create-and-migrate" />
-							</option>
-						</select>
+			<div class="card-body">
+				<div class="row">
+					<div class="col-md-4">
+						<div class="form-group">
+							<label class="control-label">
+								<liferay-ui:message key="action" />
+							</label>
+							<select class="form-control" name="<portlet:namespace />action">
+								<option value="create">
+									<liferay-ui:message key="action-create" />
+								</option>
+								<option value="migrate">
+									<liferay-ui:message key="action-migrate" />
+								</option>
+								<option value="createAndMigrate" selected>
+									<liferay-ui:message key="action-create-and-migrate" />
+								</option>
+							</select>
+						</div>
 					</div>
-				</div>
 
-				<div class="col-md-4">
-					<div class="form-group">
-						<label class="control-label">
-							<liferay-ui:message key="existing-object-mode" />
-						</label>
-						<select class="form-control" name="<portlet:namespace />existingMode">
-							<option value="skip">
-								<liferay-ui:message key="existing-mode-skip" />
-							</option>
-							<option value="abort">
-								<liferay-ui:message key="existing-mode-abort" />
-							</option>
-						</select>
+					<div class="col-md-4">
+						<div class="form-group">
+							<label class="control-label">
+								<liferay-ui:message key="existing-object-mode" />
+							</label>
+							<select class="form-control" name="<portlet:namespace />existingMode">
+								<option value="skip">
+									<liferay-ui:message key="existing-mode-skip" />
+								</option>
+								<option value="abort">
+									<liferay-ui:message key="existing-mode-abort" />
+								</option>
+							</select>
+						</div>
 					</div>
-				</div>
 
-				<div class="col-md-4">
-					<div class="form-group">
-						<label class="control-label">
-							<liferay-ui:message key="batch-size" />
-						</label>
-						<input
-							class="form-control"
-							min="1"
-							name="<portlet:namespace />batchSize"
-							type="number"
-							value="<%= morphixBatchSize %>"
-						/>
+					<div class="col-md-4">
+						<div class="form-group">
+							<label class="control-label">
+								<liferay-ui:message key="batch-size" />
+							</label>
+							<input
+								class="form-control"
+								min="1"
+								name="<portlet:namespace />batchSize"
+								type="number"
+								value="<%= morphixBatchSize %>"
+							/>
+						</div>
+					</div>
+
+					<div class="col-md-4">
+						<div class="form-group">
+							<label class="control-label">
+								<liferay-ui:message key="deletion-type" />
+							</label>
+							<select class="form-control" name="<portlet:namespace />defaultDeletionType">
+								<option selected value="prevent">prevent</option>
+								<option value="disassociate">disassociate</option>
+								<option value="cascade">cascade</option>
+							</select>
+							<small class="form-text text-muted">
+								<liferay-ui:message key="deletion-type-help" />
+							</small>
+						</div>
+					</div>
+
+					<div class="col-md-4">
+						<div class="form-group">
+							<label class="control-label">
+								<liferay-ui:message key="scaffold-layouts" />
+							</label>
+							<div class="custom-control custom-checkbox mt-1">
+								<label>
+									<input
+										checked
+										class="custom-control-input"
+										name="<portlet:namespace />scaffoldLayouts"
+										type="checkbox"
+										value="true"
+									/>
+									<span class="custom-control-label">
+										<span class="custom-control-label-text">
+											<liferay-ui:message key="scaffold-layouts-help" />
+										</span>
+									</span>
+								</label>
+							</div>
+						</div>
+					</div>
+
+					<div class="col-md-4">
+						<div class="form-group">
+							<label class="control-label">
+								<liferay-ui:message key="v12-options" />
+							</label>
+							<div class="custom-control custom-checkbox mt-1">
+								<label>
+									<input
+										checked
+										class="custom-control-input"
+										name="<portlet:namespace />runHeadlessSmoke"
+										type="checkbox"
+										value="true"
+									/>
+									<span class="custom-control-label">
+										<span class="custom-control-label-text">
+											<liferay-ui:message key="run-headless-smoke" />
+										</span>
+									</span>
+								</label>
+							</div>
+							<div class="custom-control custom-checkbox">
+								<label>
+									<input
+										checked
+										class="custom-control-input"
+										name="<portlet:namespace />notifyOnJobComplete"
+										type="checkbox"
+										value="true"
+									/>
+									<span class="custom-control-label">
+										<span class="custom-control-label-text">
+											<liferay-ui:message key="notify-on-job-complete" />
+										</span>
+									</span>
+								</label>
+							</div>
+						</div>
 					</div>
 				</div>
 			</div>
+		</div>
 
-			<div class="sheet-section mt-3 mb-3">
-				<h4 class="sheet-tertiary-title">
+		<div class="card mb-4">
+			<div class="card-header">
+				<h2 class="card-title">
+					<liferay-ui:message key="object-to-sb-sync" />
+				</h2>
+				<span class="text-secondary small">
+					<liferay-ui:message key="object-to-sb-sync-help" />
+				</span>
+			</div>
+
+			<div class="card-body">
+				<div class="row">
+					<div class="col-md-4">
+						<div class="form-group">
+							<label class="control-label">
+								<liferay-ui:message key="enable-sync" />
+							</label>
+							<div class="custom-control custom-checkbox mt-1">
+								<label>
+									<input
+										class="custom-control-input"
+										name="<portlet:namespace />enableObjectToSbSync"
+										type="checkbox"
+										value="true"
+									/>
+									<span class="custom-control-label">
+										<span class="custom-control-label-text">
+											<liferay-ui:message key="enable-sync" />
+										</span>
+									</span>
+								</label>
+							</div>
+						</div>
+					</div>
+					<div class="col-md-8">
+						<div class="form-group">
+							<label class="control-label">
+								<liferay-ui:message key="sync-webhook-url" />
+							</label>
+							<input
+								class="form-control"
+								name="<portlet:namespace />syncWebhookUrl"
+								placeholder="https://..."
+								type="url"
+								value="<%= HtmlUtil.escapeAttribute(MorphixSettings.getDefaultSyncWebhookUrl()) %>"
+							/>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="card mb-4">
+			<div class="card-header">
+				<h2 class="card-title">
 					<liferay-ui:message key="object-folder" />
-				</h4>
-
-				<p class="sheet-text text-secondary">
+				</h2>
+				<span class="text-secondary small">
 					<liferay-ui:message key="object-folder-help" />
-				</p>
+				</span>
+			</div>
 
-				<div class="form-group">
-					<div class="custom-control custom-radio">
+			<div class="card-body">
+				<div class="form-group mb-3">
+					<div class="custom-control custom-radio custom-control-inline">
 						<label>
 							<input
 								checked
@@ -165,7 +309,7 @@ else if (objectsApiAvailable && !morphixReadOnly && !morphixHasOpenJobs) {
 						</label>
 					</div>
 
-					<div class="custom-control custom-radio">
+					<div class="custom-control custom-radio custom-control-inline">
 						<label>
 							<input
 								class="custom-control-input"
@@ -184,87 +328,141 @@ else if (objectsApiAvailable && !morphixReadOnly && !morphixHasOpenJobs) {
 					</div>
 				</div>
 
-				<div class="form-group" id="<portlet:namespace />newFolderGroup">
-					<label class="control-label" for="<portlet:namespace />newFolderName">
-						<liferay-ui:message key="new-object-folder-name" />
+				<div class="row">
+					<div class="col-md-6" id="<portlet:namespace />newFolderGroup">
+						<div class="form-group">
+							<label class="control-label" for="<portlet:namespace />newFolderName">
+								<liferay-ui:message key="new-object-folder-name" />
+							</label>
+							<input
+								class="form-control"
+								id="<portlet:namespace />newFolderName"
+								maxlength="41"
+								name="<portlet:namespace />newFolderName"
+								pattern="[A-Za-z0-9]+"
+								title='<%= LanguageUtil.get(request, "object-folder-name-pattern") %>'
+								type="text"
+								value="<%= HtmlUtil.escapeAttribute(morphixDefaultFolderName) %>"
+							/>
+							<small class="form-text text-muted">
+								<liferay-ui:message key="object-folder-name-pattern" />
+							</small>
+						</div>
+					</div>
+
+					<div class="col-md-6 d-none" id="<portlet:namespace />existingFolderGroup">
+						<div class="form-group">
+							<label class="control-label" for="<portlet:namespace />objectFolderId">
+								<liferay-ui:message key="existing-object-folder" />
+							</label>
+							<select
+								class="form-control"
+								id="<portlet:namespace />objectFolderId"
+								name="<portlet:namespace />objectFolderId"
+							>
+								<option value="0">
+									<liferay-ui:message key="select-object-folder" />
+								</option>
+
+								<%
+								for (com.liferay.object.model.ObjectFolder objectFolder :
+										morphixObjectFolders) {
+								%>
+									<option value="<%= objectFolder.getObjectFolderId() %>">
+										<%= HtmlUtil.escape(objectFolder.getName()) %>
+									</option>
+								<%
+								}
+								%>
+							</select>
+
+							<%
+							if (morphixObjectFolders.isEmpty()) {
+							%>
+								<small class="form-text text-muted">
+									<liferay-ui:message key="no-object-folders" />
+								</small>
+							<%
+							}
+							%>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<div class="card border-danger mb-4">
+			<div class="card-body">
+				<div class="form-group mb-3">
+					<label class="control-label font-weight-bold text-danger">
+						<liferay-ui:message key="confirm-token" /> *
 					</label>
 					<input
+						autocomplete="off"
 						class="form-control"
-						id="<portlet:namespace />newFolderName"
-						maxlength="41"
-						name="<portlet:namespace />newFolderName"
-						pattern="[A-Za-z0-9]+"
-						title='<%= LanguageUtil.get(request, "object-folder-name-pattern") %>'
+						name="<portlet:namespace />confirmToken"
+						placeholder='<%= LanguageUtil.get(request, "confirm-token-placeholder") %>'
+						required
 						type="text"
-						value="<%= HtmlUtil.escapeAttribute(morphixDefaultFolderName) %>"
 					/>
-					<p class="form-text text-secondary mb-0">
-						<liferay-ui:message key="object-folder-name-pattern" />
-					</p>
+					<small class="form-text text-muted">
+						<liferay-ui:message key="confirm-token-help" arguments="<%= MorphixSettings.CONFIRM_TOKEN %>" />
+					</small>
 				</div>
 
-				<div class="form-group d-none" id="<portlet:namespace />existingFolderGroup">
-					<label class="control-label" for="<portlet:namespace />objectFolderId">
-						<liferay-ui:message key="existing-object-folder" />
-					</label>
-					<select
-						class="form-control"
-						id="<portlet:namespace />objectFolderId"
-						name="<portlet:namespace />objectFolderId"
-					>
-						<option value="0">
-							<liferay-ui:message key="select-object-folder" />
-						</option>
-
-						<%
-						for (com.liferay.object.model.ObjectFolder objectFolder :
-								morphixObjectFolders) {
-						%>
-							<option value="<%= objectFolder.getObjectFolderId() %>">
-								<%= HtmlUtil.escape(objectFolder.getName()) %>
-							</option>
-						<%
-						}
-						%>
-					</select>
-
-					<%
-					if (morphixObjectFolders.isEmpty()) {
-					%>
-						<p class="form-text text-secondary mb-0">
-							<liferay-ui:message key="no-object-folders" />
-						</p>
-					<%
-					}
-					%>
-				</div>
+				<button class="btn btn-danger" type="submit">
+					<clay:icon class="mr-1" symbol="bolt" />
+					<liferay-ui:message key="execute-migration" />
+				</button>
 			</div>
+		</div>
+	</form>
 
-			<div class="form-group mt-3">
-				<label class="control-label">
-					<liferay-ui:message key="confirm-token" />
-					<span class="text-danger">*</span>
-				</label>
-				<input
-					autocomplete="off"
-					class="form-control"
-					name="<portlet:namespace />confirmToken"
-					placeholder='<%= LanguageUtil.get(request, "confirm-token-placeholder") %>'
-					required
-					type="text"
-				/>
-				<p class="form-text text-secondary">
-					<liferay-ui:message key="confirm-token-help" arguments="<%= MorphixSettings.CONFIRM_TOKEN %>" />
-				</p>
+	<div class="card mb-4">
+		<div class="card-header">
+			<h2 class="card-title">
+				<liferay-ui:message key="downloads-and-promote" />
+			</h2>
+			<span class="text-secondary small">
+				<liferay-ui:message key="downloads-and-promote-help" />
+			</span>
+		</div>
+
+		<div class="card-body">
+			<div class="d-flex flex-wrap" style="gap: 0.5rem;">
+				<portlet:resourceURL id="downloadSystemObjectStubZip" var="stubZipURL" />
+				<portlet:resourceURL id="downloadSyncListenerZip" var="syncZipURL" />
+				<portlet:resourceURL id="downloadRunbookMd" var="runbookURL" />
+				<portlet:resourceURL id="downloadBatchClientExtensionZip" var="batchZipURL" />
+				<portlet:resourceURL id="downloadPromotePackageZip" var="promoteZipURL" />
+				<portlet:resourceURL id="downloadPartitionPreflightJson" var="preflightJsonURL" />
+
+				<a class="btn btn-outline-secondary btn-sm" href="<%= HtmlUtil.escapeAttribute(stubZipURL) %>">
+					<clay:icon class="mr-1" symbol="download" />
+					<liferay-ui:message key="download-system-object-stubs" />
+				</a>
+				<a class="btn btn-outline-secondary btn-sm" href="<%= HtmlUtil.escapeAttribute(syncZipURL) %>">
+					<clay:icon class="mr-1" symbol="download" />
+					<liferay-ui:message key="download-sync-listeners" />
+				</a>
+				<a class="btn btn-outline-secondary btn-sm" href="<%= HtmlUtil.escapeAttribute(runbookURL) %>">
+					<clay:icon class="mr-1" symbol="download" />
+					<liferay-ui:message key="download-runbook" />
+				</a>
+				<a class="btn btn-outline-secondary btn-sm" href="<%= HtmlUtil.escapeAttribute(batchZipURL) %>">
+					<clay:icon class="mr-1" symbol="download" />
+					<liferay-ui:message key="download-batch-client-extension" />
+				</a>
+				<a class="btn btn-outline-secondary btn-sm" href="<%= HtmlUtil.escapeAttribute(promoteZipURL) %>">
+					<clay:icon class="mr-1" symbol="download" />
+					<liferay-ui:message key="download-promote-package" />
+				</a>
+				<a class="btn btn-outline-secondary btn-sm" href="<%= HtmlUtil.escapeAttribute(preflightJsonURL) %>">
+					<clay:icon class="mr-1" symbol="download" />
+					<liferay-ui:message key="download-partition-preflight" />
+				</a>
 			</div>
-
-			<button class="btn btn-danger" type="submit">
-				<span class="inline-item inline-item-before">
-					<clay:icon symbol="bolt" />
-				</span>
-				<liferay-ui:message key="execute-migration" />
-			</button>
-		</form>
+		</div>
 	</div>
 
 	<aui:script>
@@ -296,46 +494,38 @@ else if (objectsApiAvailable && !morphixReadOnly && !morphixHasOpenJobs) {
 
 <%
 }
-else if (objectsApiAvailable && !morphixReadOnly && morphixHasOpenJobs) {
-%>
-	<clay:stripe
-		displayType="info"
-		message='<%= LanguageUtil.get(request, "job-running-form-locked") %>'
-	/>
-<%
-}
-%>
 
-<%
 if (!morphixJobs.isEmpty()) {
 %>
-	<div class="sheet-section mt-4" id="<portlet:namespace />jobsSection">
-		<h3 class="sheet-subtitle">
-			<liferay-ui:message key="jobs" />
-			<%
-			if (morphixHasOpenJobs) {
-			%>
-				<span
-					aria-hidden="true"
-					class="loading-animation loading-animation-secondary ml-2"
-				></span>
-			<%
-			}
-			%>
-		</h3>
+	<div class="card mb-4" id="<portlet:namespace />jobsSection">
+		<div class="card-header d-flex align-items-center justify-content-between">
+			<h2 class="card-title d-inline-flex align-items-center mb-0">
+				<span class="mr-2"><liferay-ui:message key="jobs" /></span>
+				<%
+				if (morphixHasOpenJobs) {
+				%>
+					<span
+						aria-hidden="true"
+						class="loading-animation loading-animation-sm loading-animation-primary"
+					></span>
+				<%
+				}
+				%>
+			</h2>
+		</div>
 
 		<div class="table-responsive">
-			<table class="table table-autofit table-list table-hover table-striped mb-0" id="<portlet:namespace />jobsTable">
+			<table class="table table-autofit table-hover table-striped mb-0" id="<portlet:namespace />jobsTable">
 				<thead>
 					<tr>
-						<th><liferay-ui:message key="job-id" /></th>
-						<th><liferay-ui:message key="action" /></th>
-						<th><liferay-ui:message key="namespace" /></th>
-						<th><liferay-ui:message key="status" /></th>
-						<th><liferay-ui:message key="completed" /></th>
-						<th><liferay-ui:message key="failed" /></th>
-						<th><liferay-ui:message key="quarantine" /></th>
-						<th><liferay-ui:message key="started" /></th>
+						<th style="width: 120px;"><liferay-ui:message key="job-id" /></th>
+						<th style="width: 180px;"><liferay-ui:message key="action" /></th>
+						<th style="width: 120px;"><liferay-ui:message key="namespace" /></th>
+						<th style="width: 120px;"><liferay-ui:message key="status" /></th>
+						<th class="text-center" style="width: 110px;"><liferay-ui:message key="completed" /></th>
+						<th class="text-center" style="width: 110px;"><liferay-ui:message key="failed" /></th>
+						<th class="text-center" style="width: 110px;"><liferay-ui:message key="quarantine" /></th>
+						<th class="text-right" style="width: 110px;"><liferay-ui:message key="started" /></th>
 					</tr>
 				</thead>
 				<tbody>
@@ -361,14 +551,18 @@ if (!morphixJobs.isEmpty()) {
 					%>
 
 						<tr data-job-id="<%= HtmlUtil.escapeAttribute(job.getJobId()) %>">
-							<td>
+							<td style="width: 120px;">
 								<code title="<%= HtmlUtil.escapeAttribute(job.getJobId()) %>">
 									<%= HtmlUtil.escape(job.getJobId().substring(0, 8)) %>...
 								</code>
 							</td>
-							<td><%= HtmlUtil.escape(job.getAction()) %></td>
-							<td><%= HtmlUtil.escape(job.getNamespace()) %></td>
-							<td>
+							<td style="width: 180px;"><%= HtmlUtil.escape(job.getAction()) %></td>
+							<td style="width: 120px;">
+								<span class="badge badge-light border font-weight-bold">
+									<%= HtmlUtil.escape(job.getNamespace()) %>
+								</span>
+							</td>
+							<td style="width: 120px;">
 								<span class="label label-<%= statusLabel %>" data-job-status>
 									<span class="label-item label-item-expand">
 										<%= HtmlUtil.escape(jobStatus.name()) %>
@@ -378,21 +572,21 @@ if (!morphixJobs.isEmpty()) {
 								if ((jobStatus == MorphixJob.Status.FAILED) &&
 									Validator.isNotNull(job.getErrorMessage())) {
 								%>
-									<div class="text-danger mt-1" style="font-size:0.8em">
+									<div class="text-danger small mt-1">
 										<%= HtmlUtil.escape(job.getErrorMessage()) %>
 									</div>
 								<%
 								}
 								%>
 							</td>
-							<td data-job-completed><%= job.getCompletedCount() %></td>
-							<td class="<%= job.getFailedCount() > 0 ? "text-danger" : "" %>" data-job-failed>
+							<td class="text-center font-weight-bold" data-job-completed style="width: 110px;"><%= job.getCompletedCount() %></td>
+							<td class="text-center font-weight-bold <%= job.getFailedCount() > 0 ? "text-danger" : "" %>" data-job-failed style="width: 110px;">
 								<%= job.getFailedCount() %>
 							</td>
-							<td class="<%= job.getQuarantine().size() > 0 ? "text-warning" : "" %>" data-job-quarantine>
+							<td class="text-center font-weight-bold <%= job.getQuarantine().size() > 0 ? "text-warning" : "" %>" data-job-quarantine style="width: 110px;">
 								<%= job.getQuarantine().size() %>
 							</td>
-							<td>
+							<td class="text-right text-secondary small" style="width: 110px;">
 								<%
 								if (job.getStartedAt() != null) {
 								%>
@@ -418,7 +612,7 @@ if (!morphixJobs.isEmpty()) {
 											<liferay-ui:message key="quarantine" />
 											(<%= job.getQuarantine().size() %>)
 										</summary>
-										<ul class="mt-2" style="font-size:0.8em">
+										<ul class="mt-2 mb-0 small">
 											<%
 											for (MorphixJob.QuarantineEntry qe : job.getQuarantine()) {
 											%>
@@ -452,19 +646,46 @@ if ((lastJob != null) &&
 	(lastJob.getStatus() == MorphixJob.Status.COMPLETED) &&
 	!morphixHasOpenJobs) {
 %>
-	<div class="mt-4">
-		<clay:stripe
-			displayType="success"
-			message='<%= LanguageUtil.get(request, "wizard-execute-complete") %>'
-		/>
+	<div class="card mb-4">
+		<div class="card-body">
+			<clay:stripe
+				class="mb-3"
+				displayType="success"
+				message='<%= LanguageUtil.get(request, "wizard-execute-complete") %>'
+			/>
 
-		<portlet:renderURL var="continueReconcileURL">
-			<portlet:param name="tabs1" value="reconcile" />
-		</portlet:renderURL>
+			<div class="d-flex align-items-center" style="gap: 0.5rem;">
+				<portlet:renderURL var="continueReconcileURL">
+					<portlet:param name="tabs1" value="reconcile" />
+				</portlet:renderURL>
 
-		<a class="btn btn-primary" href="<%= HtmlUtil.escapeAttribute(continueReconcileURL) %>">
-			<liferay-ui:message key="continue-to-reconcile" />
-		</a>
+				<a class="btn btn-primary" href="<%= HtmlUtil.escapeAttribute(continueReconcileURL) %>">
+					<liferay-ui:message key="continue-to-reconcile" />
+				</a>
+
+				<%
+				if (!lastJob.getMigratedEntries().isEmpty()) {
+				%>
+					<portlet:actionURL name="rollbackJob" var="rollbackJobURL" />
+
+					<form action="<%= HtmlUtil.escapeAttribute(rollbackJobURL) %>" class="mb-0" method="post">
+						<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
+						<input name="<portlet:namespace />tabs1" type="hidden" value="execute" />
+						<input name="<portlet:namespace />jobId" type="hidden" value="<%= HtmlUtil.escapeAttribute(lastJob.getJobId()) %>" />
+						<button
+							class="btn btn-outline-danger"
+							onclick="return confirm('<%= UnicodeLanguageUtil.get(request, "confirm-rollback-job") %>');"
+							type="submit"
+						>
+							<clay:icon class="mr-1" symbol="undo" />
+							<liferay-ui:message key="rollback-job" arguments="<%= String.valueOf(lastJob.getMigratedEntries().size()) %>" />
+						</button>
+					</form>
+				<%
+				}
+				%>
+			</div>
+		</div>
 	</div>
 
 	<%@ include file="/api_details.jspf" %>
@@ -474,7 +695,7 @@ else if ((lastJob != null) &&
 	(lastJob.getStatus() == MorphixJob.Status.FAILED) &&
 	!morphixHasOpenJobs) {
 %>
-	<div class="mt-4">
+	<div class="mb-4">
 		<clay:stripe
 			displayType="danger"
 			message='<%= LanguageUtil.get(request, "job-failed-banner") + (Validator.isNotNull(lastJob.getErrorMessage()) ? (": " + lastJob.getErrorMessage()) : "") %>'
@@ -482,9 +703,7 @@ else if ((lastJob != null) &&
 	</div>
 <%
 }
-%>
 
-<%
 if (morphixHasOpenJobs) {
 %>
 	<portlet:resourceURL id="jobStatus" var="jobStatusURL" />

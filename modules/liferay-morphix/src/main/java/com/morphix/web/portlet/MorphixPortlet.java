@@ -2,21 +2,35 @@ package com.morphix.web.portlet;
 
 import com.morphix.web.analyze.AnalyzeService;
 import com.morphix.web.analyze.DryRunReport;
+import com.morphix.web.analyze.EntityMigrationMode;
 import com.morphix.web.analyze.EntityMigrationPlan;
 import com.morphix.web.analyze.FieldMapping;
 import com.morphix.web.analyze.MigrationPlan;
 import com.morphix.web.constants.MorphixPortletKeys;
 import com.morphix.web.discover.ServiceXmlDiscovery;
 import com.morphix.web.discover.ServiceXmlParser;
+import com.morphix.web.execute.HeadlessSmokeTestService;
 import com.morphix.web.execute.MorphixJob;
 import com.morphix.web.execute.MorphixJobStore;
 import com.morphix.web.execute.MorphixObjectServices;
 import com.morphix.web.execute.ObjectMigrationService;
+import com.morphix.web.execute.RollbackReport;
+import com.morphix.web.execute.RollbackService;
+import com.morphix.web.integrate.ModelListenerStubGenerator;
+import com.morphix.web.integrate.SystemObjectStubGenerator;
+import com.morphix.web.promote.BatchClientExtensionExporter;
+import com.morphix.web.promote.PartitionPreflightReport;
+import com.morphix.web.promote.PartitionPreflightService;
+import com.morphix.web.promote.PromotePackageExporter;
 import com.morphix.web.reconcile.ReconcileReport;
 import com.morphix.web.reconcile.ReconcileService;
+import com.morphix.web.sync.ConflictPolicy;
+import com.morphix.web.sync.ObjectSyncActionService;
 import com.morphix.web.util.AdminGuard;
 import com.morphix.web.util.MorphixAuditLog;
+import com.morphix.web.util.MorphixJobNotifier;
 import com.morphix.web.util.MorphixReadiness;
+import com.morphix.web.util.MorphixRunbookExporter;
 import com.morphix.web.util.MorphixSettings;
 import com.morphix.web.util.MorphixWizard;
 import com.morphix.web.util.ServiceXmlTemplates;
@@ -263,6 +277,42 @@ public class MorphixPortlet extends MVCPortlet {
 			return;
 		}
 
+		if ("downloadSystemObjectStubZip".equals(resourceID)) {
+			_downloadSystemObjectStubZip(resourceRequest, resourceResponse);
+
+			return;
+		}
+
+		if ("downloadSyncListenerZip".equals(resourceID)) {
+			_downloadSyncListenerZip(resourceRequest, resourceResponse);
+
+			return;
+		}
+
+		if ("downloadRunbookMd".equals(resourceID)) {
+			_downloadRunbookMd(resourceRequest, resourceResponse);
+
+			return;
+		}
+
+		if ("downloadBatchClientExtensionZip".equals(resourceID)) {
+			_downloadBatchClientExtensionZip(resourceRequest, resourceResponse);
+
+			return;
+		}
+
+		if ("downloadPromotePackageZip".equals(resourceID)) {
+			_downloadPromotePackageZip(resourceRequest, resourceResponse);
+
+			return;
+		}
+
+		if ("downloadPartitionPreflightJson".equals(resourceID)) {
+			_downloadPartitionPreflightJson(resourceRequest, resourceResponse);
+
+			return;
+		}
+
 		if ("jobStatus".equals(resourceID)) {
 			_serveJobStatus(resourceRequest, resourceResponse);
 
@@ -334,6 +384,11 @@ public class MorphixPortlet extends MVCPortlet {
 				SESSION_LAST_JOB_ID, PortletSession.PORTLET_SCOPE);
 
 			MigrationPlan plan = AnalyzeService.buildPlan(discovery);
+
+			plan.setNotifyOnJobComplete(
+				MorphixSettings.isNotifyOnJobComplete());
+			plan.setSyncWebhookUrl(
+				MorphixSettings.getDefaultSyncWebhookUrl());
 
 			portletSession.setAttribute(
 				SESSION_PLAN, plan, PortletSession.PORTLET_SCOPE);
@@ -418,6 +473,11 @@ public class MorphixPortlet extends MVCPortlet {
 			MigrationPlan plan = AnalyzeService.buildPlan(
 				(ServiceXmlDiscovery)discovery);
 
+			plan.setNotifyOnJobComplete(
+				MorphixSettings.isNotifyOnJobComplete());
+			plan.setSyncWebhookUrl(
+				MorphixSettings.getDefaultSyncWebhookUrl());
+
 			portletSession.setAttribute(
 				SESSION_PLAN, plan, PortletSession.PORTLET_SCOPE);
 			portletSession.removeAttribute(
@@ -468,10 +528,37 @@ public class MorphixPortlet extends MVCPortlet {
 
 		MigrationPlan plan = (MigrationPlan)planObj;
 
+		String missingCreatableEntity = null;
+
 		List<EntityMigrationPlan> entityPlans = plan.getMutableEntityPlans();
 
 		for (int e = 0; e < entityPlans.size(); e++) {
 			EntityMigrationPlan entityPlan = entityPlans.get(e);
+
+			String scopeParam = ParamUtil.getString(
+				actionRequest, "e" + e + "_scope");
+
+			if (Validator.isNotNull(scopeParam)) {
+				entityPlan.setScope(scopeParam);
+			}
+
+			String modeParam = ParamUtil.getString(
+				actionRequest, "e" + e + "_mode");
+
+			if (Validator.isNotNull(modeParam)) {
+				entityPlan.setMode(EntityMigrationMode.fromKey(modeParam));
+			}
+
+			String conflictParam = ParamUtil.getString(
+				actionRequest, "e" + e + "_conflictPolicy");
+
+			if (Validator.isNotNull(conflictParam)) {
+				entityPlan.setConflictPolicy(
+					ConflictPolicy.fromKey(conflictParam));
+			}
+
+			entityPlan.setSyncEnabled(
+				ParamUtil.getBoolean(actionRequest, "e" + e + "_syncEnabled"));
 
 			List<FieldMapping> fieldMappings =
 				entityPlan.getMutableFieldMappings();
@@ -479,25 +566,81 @@ public class MorphixPortlet extends MVCPortlet {
 			for (int f = 0; f < fieldMappings.size(); f++) {
 				FieldMapping fm = fieldMappings.get(f);
 
-				String skipParam = ParamUtil.getString(
-					actionRequest, "e" + e + "f" + f + "_skip");
 				String nameParam = ParamUtil.getString(
 					actionRequest, "e" + e + "f" + f + "_name");
-
-				fm.setSkip("true".equals(skipParam));
 
 				if (Validator.isNotNull(nameParam)) {
 					fm.setObjectFieldName(
 						AnalyzeService.sanitizeFieldName(nameParam));
 				}
+
+				// PK / system / relationship / BLOCKED can never be Object
+				// data fields — keep them skipped regardless of the form.
+				if (!fm.isObjectFieldCandidate()) {
+					fm.setSkip(true);
+
+					continue;
+				}
+
+				// Include checkbox: checked posts "true"; unchecked posts
+				// nothing → skip. (Checked = migrate this column.)
+				String includeParam = ParamUtil.getString(
+					actionRequest, "e" + e + "f" + f + "_include");
+
+				fm.setSkip(!"true".equals(includeParam));
 			}
+
+			if (entityPlan.getMode().isCreateObjects() &&
+				(entityPlan.creatableFieldCount() <= 0)) {
+
+				missingCreatableEntity = entityPlan.getEntityName();
+			}
+		}
+
+		if (Validator.isNotNull(missingCreatableEntity)) {
+			SessionErrors.add(actionRequest, "fieldMappingsNeedInclude");
+
+			MorphixAuditLog.record(
+				AdminGuard.getUserId(), "analyze.saveFieldMappings",
+				"Rejected save — no includable fields for " +
+					missingCreatableEntity,
+				false);
+
+			return;
+		}
+
+		List<com.morphix.web.analyze.RelationshipMapping> relationships =
+			plan.getMutableRelationshipMappings();
+
+		for (int r = 0; r < relationships.size(); r++) {
+			com.morphix.web.analyze.RelationshipMapping relationship =
+				relationships.get(r);
+
+			String skipParam = ParamUtil.getString(
+				actionRequest, "r" + r + "_skip");
+			String deletionType = ParamUtil.getString(
+				actionRequest, "r" + r + "_deletionType");
+
+			relationship.setSkip("true".equals(skipParam));
+
+			if (Validator.isNotNull(deletionType)) {
+				relationship.setDeletionType(deletionType);
+			}
+		}
+
+		String defaultDeletionType = ParamUtil.getString(
+			actionRequest, "defaultDeletionType");
+
+		if (Validator.isNotNull(defaultDeletionType)) {
+			plan.setDefaultDeletionType(defaultDeletionType);
 		}
 
 		SessionMessages.add(actionRequest, "fieldMappingsSaved");
 
 		MorphixAuditLog.record(
 			AdminGuard.getUserId(), "analyze.saveFieldMappings",
-			"Saved field mappings for plan namespace=" + plan.getNamespace(),
+			"Saved field/relationship mappings for plan namespace=" +
+				plan.getNamespace(),
 			true);
 	}
 
@@ -605,6 +748,25 @@ public class MorphixPortlet extends MVCPortlet {
 		MigrationPlan plan = (MigrationPlan)planObj;
 
 		String action = ParamUtil.getString(actionRequest, "action", "create");
+
+		if ("create".equals(action) || "createAndMigrate".equals(action)) {
+			for (EntityMigrationPlan entityPlan : plan.getEntityPlans()) {
+				if (!entityPlan.getMode().isCreateObjects()) {
+					continue;
+				}
+
+				if (entityPlan.creatableFieldCount() <= 0) {
+					SessionErrors.add(
+						actionRequest, "noCreatableFieldsForExecute");
+
+					actionResponse.setRenderParameter(
+						"tabs1", MorphixWizard.TAB_ANALYZE);
+
+					return;
+				}
+			}
+		}
+
 		String existingMode = ParamUtil.getString(
 			actionRequest, "existingMode", "skip");
 		int batchSize = ParamUtil.getInteger(
@@ -637,6 +799,42 @@ public class MorphixPortlet extends MVCPortlet {
 
 			newFolderName = ObjectMigrationService.sanitizeFolderName(
 				newFolderName);
+		}
+
+		boolean scaffoldLayouts = ParamUtil.getBoolean(
+			actionRequest, "scaffoldLayouts");
+
+		plan.setScaffoldLayouts(scaffoldLayouts);
+
+		plan.setEnableObjectToSbSync(
+			ParamUtil.getBoolean(actionRequest, "enableObjectToSbSync"));
+		plan.setRunHeadlessSmoke(
+			ParamUtil.getBoolean(actionRequest, "runHeadlessSmoke"));
+		plan.setNotifyOnJobComplete(
+			ParamUtil.getBoolean(actionRequest, "notifyOnJobComplete"));
+
+		String syncWebhookUrl = ParamUtil.getString(
+			actionRequest, "syncWebhookUrl");
+
+		if (Validator.isNull(syncWebhookUrl)) {
+			syncWebhookUrl = MorphixSettings.getDefaultSyncWebhookUrl();
+		}
+
+		plan.setSyncWebhookUrl(syncWebhookUrl);
+
+		String executeDeletionType = ParamUtil.getString(
+			actionRequest, "defaultDeletionType");
+
+		if (Validator.isNotNull(executeDeletionType)) {
+			plan.setDefaultDeletionType(executeDeletionType);
+
+			for (com.morphix.web.analyze.RelationshipMapping relationship :
+					plan.getMutableRelationshipMappings()) {
+
+				if (!relationship.isSkip()) {
+					relationship.setDeletionType(executeDeletionType);
+				}
+			}
 		}
 
 		long userId = AdminGuard.getUserId();
@@ -696,6 +894,17 @@ public class MorphixPortlet extends MVCPortlet {
 							finalBatchSize, job);
 					}
 
+					if (_objectSyncActionService != null) {
+						_objectSyncActionService.attachObjectToSbSyncActions(
+							plan, finalUserId);
+					}
+
+					if (plan.isRunHeadlessSmoke() &&
+						(_headlessSmokeTestService != null)) {
+
+						_headlessSmokeTestService.runSmokeTests(plan, job);
+					}
+
 					job.markCompleted();
 
 					MorphixAuditLog.record(
@@ -704,6 +913,13 @@ public class MorphixPortlet extends MVCPortlet {
 							" completed=" + job.getCompletedCount() +
 							" failed=" + job.getFailedCount(),
 						true);
+
+					if (plan.isNotifyOnJobComplete() ||
+						MorphixSettings.isNotifyOnJobComplete()) {
+
+						MorphixJobNotifier.notifyJobFinished(
+							finalUserId, job);
+					}
 				}
 				catch (Exception exception) {
 					job.markFailed(exception.getMessage());
@@ -716,6 +932,13 @@ public class MorphixPortlet extends MVCPortlet {
 						"jobId=" + job.getJobId() + " error=" +
 							exception.getMessage(),
 						false);
+
+					if (plan.isNotifyOnJobComplete() ||
+						MorphixSettings.isNotifyOnJobComplete()) {
+
+						MorphixJobNotifier.notifyJobFinished(
+							finalUserId, job);
+					}
 				}
 				finally {
 					if (previousCompanyId != null) {
@@ -793,7 +1016,12 @@ public class MorphixPortlet extends MVCPortlet {
 			portletSession.setAttribute(
 				SESSION_RECONCILE, report, PortletSession.PORTLET_SCOPE);
 
-			SessionMessages.add(actionRequest, "reconcileComplete");
+			if (report.isAllPass()) {
+				SessionMessages.add(actionRequest, "reconcileComplete");
+			}
+			else {
+				SessionErrors.add(actionRequest, "reconcileCompleteWithFails");
+			}
 
 			MorphixAuditLog.record(
 				userId, "reconcile.run",
@@ -809,6 +1037,56 @@ public class MorphixPortlet extends MVCPortlet {
 			MorphixAuditLog.record(
 				userId, "reconcile.run",
 				"Failed: " + exception.getMessage(), false);
+		}
+	}
+
+	/**
+	 * Morphix v2.0: undoes a completed execute job by deleting every
+	 * Object entry it created (Service Builder tables are never touched).
+	 * See {@link RollbackService}.
+	 */
+	public void rollbackJob(
+			ActionRequest actionRequest, ActionResponse actionResponse)
+		throws Exception {
+
+		AdminGuard.requireCompanyAdmin();
+
+		actionResponse.setRenderParameter("tabs1", MorphixWizard.TAB_EXECUTE);
+
+		if (_rollbackService == null) {
+			SessionErrors.add(actionRequest, "objectsApiUnavailable");
+
+			return;
+		}
+
+		String jobId = ParamUtil.getString(actionRequest, "jobId");
+
+		if (Validator.isNull(jobId)) {
+			SessionErrors.add(actionRequest, "rollbackJobIdRequired");
+
+			return;
+		}
+
+		long userId = AdminGuard.getUserId();
+
+		try {
+			RollbackReport report = _rollbackService.rollback(jobId, userId);
+
+			if (report.isAllSucceeded()) {
+				SessionMessages.add(actionRequest, "rollbackComplete");
+			}
+			else {
+				SessionErrors.add(actionRequest, "rollbackPartial");
+			}
+		}
+		catch (Exception exception) {
+			_log.error("Rollback failed for job " + jobId, exception);
+
+			SessionErrors.add(actionRequest, "rollbackFailed");
+
+			MorphixAuditLog.record(
+				userId, "rollback.run",
+				"jobId=" + jobId + " error=" + exception.getMessage(), false);
 		}
 	}
 
@@ -949,6 +1227,236 @@ public class MorphixPortlet extends MVCPortlet {
 		resourceResponse.getWriter().write(json);
 	}
 
+	private MigrationPlan _sessionPlan(ResourceRequest resourceRequest) {
+		Object planObj = resourceRequest.getPortletSession().getAttribute(
+			SESSION_PLAN, PortletSession.PORTLET_SCOPE);
+
+		if (planObj instanceof MigrationPlan) {
+			return (MigrationPlan)planObj;
+		}
+
+		return null;
+	}
+
+	private void _downloadSystemObjectStubZip(
+			ResourceRequest resourceRequest, ResourceResponse resourceResponse)
+		throws IOException {
+
+		MigrationPlan plan = _sessionPlan(resourceRequest);
+
+		if (plan == null) {
+			resourceResponse.setStatus(
+				jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
+
+			return;
+		}
+
+		try {
+			byte[] bytes = SystemObjectStubGenerator.generateZip(plan);
+
+			PortletResponseUtil.sendFile(
+				resourceRequest, resourceResponse,
+				"morphix-integrate-" + plan.getNamespace() + ".zip", bytes,
+				"application/zip");
+		}
+		catch (Exception exception) {
+			_log.error("Unable to generate SystemObject stub ZIP", exception);
+
+			resourceResponse.setStatus(
+				jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	private void _downloadSyncListenerZip(
+			ResourceRequest resourceRequest, ResourceResponse resourceResponse)
+		throws IOException {
+
+		MigrationPlan plan = _sessionPlan(resourceRequest);
+
+		if (plan == null) {
+			resourceResponse.setStatus(
+				jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
+
+			return;
+		}
+
+		try {
+			byte[] bytes = ModelListenerStubGenerator.generateZip(plan);
+
+			PortletResponseUtil.sendFile(
+				resourceRequest, resourceResponse,
+				"morphix-sync-" + plan.getNamespace() + ".zip", bytes,
+				"application/zip");
+		}
+		catch (Exception exception) {
+			_log.error("Unable to generate sync listener ZIP", exception);
+
+			resourceResponse.setStatus(
+				jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	private void _downloadRunbookMd(
+			ResourceRequest resourceRequest, ResourceResponse resourceResponse)
+		throws IOException {
+
+		MigrationPlan plan = _sessionPlan(resourceRequest);
+
+		if (plan == null) {
+			resourceResponse.setStatus(
+				jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
+
+			return;
+		}
+
+		PortletSession portletSession = resourceRequest.getPortletSession();
+
+		Object dryRunObj = portletSession.getAttribute(
+			SESSION_DRY_RUN, PortletSession.PORTLET_SCOPE);
+		DryRunReport dryRun = (dryRunObj instanceof DryRunReport) ?
+			(DryRunReport)dryRunObj : null;
+
+		MorphixJob lastJob = null;
+
+		Object jobIdObj = portletSession.getAttribute(
+			SESSION_LAST_JOB_ID, PortletSession.PORTLET_SCOPE);
+
+		if (jobIdObj instanceof String) {
+			lastJob = MorphixJobStore.get((String)jobIdObj);
+		}
+
+		String markdown = MorphixRunbookExporter.toMarkdown(
+			plan, dryRun, lastJob);
+
+		PortletResponseUtil.sendFile(
+			resourceRequest, resourceResponse,
+			"morphix-runbook-" + plan.getNamespace() + ".md",
+			markdown.getBytes(StandardCharsets.UTF_8), "text/markdown");
+	}
+
+	private void _downloadBatchClientExtensionZip(
+			ResourceRequest resourceRequest, ResourceResponse resourceResponse)
+		throws IOException {
+
+		MigrationPlan plan = _sessionPlan(resourceRequest);
+
+		if (plan == null) {
+			resourceResponse.setStatus(
+				jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
+
+			return;
+		}
+
+		try {
+			byte[] bytes = BatchClientExtensionExporter.generateZip(plan);
+
+			PortletResponseUtil.sendFile(
+				resourceRequest, resourceResponse,
+				"morphix-batch-" + plan.getNamespace() + ".zip", bytes,
+				"application/zip");
+
+			MorphixAuditLog.record(
+				AdminGuard.getUserId(), "promote.batchClientExtensionZip",
+				"namespace=" + plan.getNamespace(), true);
+		}
+		catch (Exception exception) {
+			_log.error(
+				"Unable to generate batch client extension ZIP", exception);
+
+			resourceResponse.setStatus(
+				jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	private void _downloadPromotePackageZip(
+			ResourceRequest resourceRequest, ResourceResponse resourceResponse)
+		throws IOException {
+
+		MigrationPlan plan = _sessionPlan(resourceRequest);
+
+		if (plan == null) {
+			resourceResponse.setStatus(
+				jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
+
+			return;
+		}
+
+		PortletSession portletSession = resourceRequest.getPortletSession();
+
+		Object dryRunObj = portletSession.getAttribute(
+			SESSION_DRY_RUN, PortletSession.PORTLET_SCOPE);
+		DryRunReport dryRun = (dryRunObj instanceof DryRunReport) ?
+			(DryRunReport)dryRunObj : null;
+
+		MorphixJob lastJob = null;
+
+		Object jobIdObj = portletSession.getAttribute(
+			SESSION_LAST_JOB_ID, PortletSession.PORTLET_SCOPE);
+
+		if (jobIdObj instanceof String) {
+			lastJob = MorphixJobStore.get((String)jobIdObj);
+		}
+
+		try {
+			byte[] bytes = PromotePackageExporter.generateZip(
+				plan, dryRun, lastJob);
+
+			PortletResponseUtil.sendFile(
+				resourceRequest, resourceResponse,
+				"morphix-promote-" + plan.getNamespace() + ".zip", bytes,
+				"application/zip");
+
+			MorphixAuditLog.record(
+				AdminGuard.getUserId(), "promote.promotePackageZip",
+				"namespace=" + plan.getNamespace(), true);
+		}
+		catch (Exception exception) {
+			_log.error("Unable to generate promote package ZIP", exception);
+
+			resourceResponse.setStatus(
+				jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+		}
+	}
+
+	private void _downloadPartitionPreflightJson(
+			ResourceRequest resourceRequest, ResourceResponse resourceResponse)
+		throws IOException {
+
+		MigrationPlan plan = _sessionPlan(resourceRequest);
+
+		if (plan == null) {
+			resourceResponse.setStatus(
+				jakarta.servlet.http.HttpServletResponse.SC_BAD_REQUEST);
+
+			return;
+		}
+
+		try {
+			PartitionPreflightReport report = PartitionPreflightService.run(
+				plan);
+
+			byte[] bytes = report.toJson().getBytes(StandardCharsets.UTF_8);
+
+			PortletResponseUtil.sendFile(
+				resourceRequest, resourceResponse,
+				"morphix-partition-preflight-" + plan.getNamespace() +
+					".json",
+				bytes, ContentTypes.APPLICATION_JSON);
+
+			MorphixAuditLog.record(
+				AdminGuard.getUserId(), "promote.partitionPreflight",
+				"namespace=" + plan.getNamespace() + " overallStatus=" +
+					report.getOverallStatus(),
+				true);
+		}
+		catch (Exception exception) {
+			_log.error("Unable to run partition pre-flight", exception);
+
+			resourceResponse.setStatus(
+				jakarta.servlet.http.HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
+		}
+	}
+
 	@Reference
 	private Portal _portal;
 
@@ -963,6 +1471,24 @@ public class MorphixPortlet extends MVCPortlet {
 		policy = ReferencePolicy.DYNAMIC
 	)
 	private volatile ReconcileService _reconcileService;
+
+	@Reference(
+		cardinality = ReferenceCardinality.OPTIONAL,
+		policy = ReferencePolicy.DYNAMIC
+	)
+	private volatile ObjectSyncActionService _objectSyncActionService;
+
+	@Reference(
+		cardinality = ReferenceCardinality.OPTIONAL,
+		policy = ReferencePolicy.DYNAMIC
+	)
+	private volatile HeadlessSmokeTestService _headlessSmokeTestService;
+
+	@Reference(
+		cardinality = ReferenceCardinality.OPTIONAL,
+		policy = ReferencePolicy.DYNAMIC
+	)
+	private volatile RollbackService _rollbackService;
 
 	private static final Log _log = LogFactoryUtil.getLog(MorphixPortlet.class);
 

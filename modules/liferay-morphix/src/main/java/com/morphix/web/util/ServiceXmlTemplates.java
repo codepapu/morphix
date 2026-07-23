@@ -49,21 +49,19 @@ public final class ServiceXmlTemplates {
 		String normalized = level.toLowerCase();
 
 		if (LEVEL_LOW.equals(normalized)) {
-			map.put("entities", "1 (Task)");
+			map.put("entities", "1 entity");
 			map.put("relationships", "None");
 			map.put("focus", "Single company-scoped entity");
 		}
 		else if (LEVEL_MEDIUM.equals(normalized)) {
-			map.put("entities", "2 (Department, Employee)");
-			map.put("relationships", "1-N (Department → Employee)");
-			map.put("focus", "Parent/child FK migration");
+			map.put("entities", "2 entities");
+			map.put("relationships", "1-N");
+			map.put("focus", "Department → Employee FK");
 		}
 		else if (LEVEL_HIGH.equals(normalized)) {
-			map.put(
-				"entities", "4 (Project, TaskItem, Tag, AuditNote)");
-			map.put(
-				"relationships", "1-N + N-N mapping table; localized fields");
-			map.put("focus", "Site scope, localization, M2M stress test");
+			map.put("entities", "4 entities");
+			map.put("relationships", "1-N + N-N");
+			map.put("focus", "Site scope, localization, M2M");
 		}
 
 		return map;

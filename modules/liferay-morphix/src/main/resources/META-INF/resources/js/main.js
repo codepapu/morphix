@@ -128,11 +128,41 @@
 		}, POLL_MS);
 	}
 
+	function bindFilePickers(root) {
+		var inputs = root.querySelectorAll('[data-morphix-file-input]');
+
+		inputs.forEach(function (input) {
+			var nameEl =
+				input.parentElement &&
+				input.parentElement.querySelector('[data-morphix-file-name]');
+
+			if (!nameEl) {
+				return;
+			}
+
+			var emptyLabel = nameEl.textContent;
+
+			input.addEventListener('change', function () {
+				if (input.files && input.files.length > 0) {
+					nameEl.textContent = input.files[0].name;
+					nameEl.classList.add('is-selected');
+				}
+				else {
+					nameEl.textContent = emptyLabel;
+					nameEl.classList.remove('is-selected');
+				}
+			});
+		});
+	}
+
 	onReady(function () {
-		var root = document.querySelector('.liferay-morphix-portlet');
+		var root =
+			document.querySelector('.morphix-app') ||
+			document.querySelector('.liferay-morphix-portlet');
 
 		if (root) {
 			root.setAttribute('data-morphix-ready', 'true');
+			bindFilePickers(root);
 		}
 
 		startJobPoll();

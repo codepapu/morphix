@@ -33,9 +33,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 public final class MorphixJobStore {
 
 	/**
-	 * Only the active / latest job is retained for the Execute UI.
+	 * Morphix v2.0: retains job history (not just the latest job) so
+	 * {@link RollbackService} can undo any of the last {@code MAX_JOBS}
+	 * execute jobs, not only the most recent one.
 	 */
-	public static final int MAX_JOBS = 1;
+	public static final int MAX_JOBS = 20;
 
 	public static void add(MorphixJob job) {
 		_ensureLoaded();
@@ -176,6 +178,7 @@ public final class MorphixJobStore {
 			item.put("completed", job.getCompletedCount());
 			item.put("failed", job.getFailedCount());
 			item.put("quarantine", job.getQuarantine().size());
+			item.put("migrated", job.getMigratedEntries().size());
 			item.put("pending", job.getPendingCount());
 			item.put("errorMessage", _safeString(job.getErrorMessage()));
 			item.put(
@@ -317,6 +320,28 @@ public final class MorphixJobStore {
 					MorphixJob.Status.RUNNING, null);
 			}
 
+			JSONArray migratedEntries = json.getJSONArray("migratedEntries");
+
+			if (migratedEntries != null) {
+				for (int i = 0; i < migratedEntries.length(); i++) {
+					JSONObject entryJson = migratedEntries.getJSONObject(i);
+
+					if (entryJson == null) {
+						continue;
+					}
+
+					long entryTimestamp = entryJson.getLong("timestamp");
+
+					job.restoreMigratedEntry(
+						entryJson.getString("entityName"),
+						entryJson.getString("erc"),
+						entryJson.getLong("objectDefinitionId"),
+						(entryTimestamp > 0) ?
+							Instant.ofEpochMilli(entryTimestamp) :
+								Instant.now());
+				}
+			}
+
 			return job;
 		}
 		catch (Exception exception) {
@@ -349,6 +374,24 @@ public final class MorphixJobStore {
 			"finishedAt",
 			(job.getFinishedAt() != null) ?
 				job.getFinishedAt().toEpochMilli() : 0);
+
+		JSONArray migratedEntries = JSONFactoryUtil.createJSONArray();
+
+		for (MorphixJob.MigratedEntry entry : job.getMigratedEntries()) {
+			JSONObject entryJson = JSONFactoryUtil.createJSONObject();
+
+			entryJson.put("entityName", _safeString(entry.getEntityName()));
+			entryJson.put("erc", _safeString(entry.getErc()));
+			entryJson.put("objectDefinitionId", entry.getObjectDefinitionId());
+			entryJson.put(
+				"timestamp",
+				(entry.getTimestamp() != null) ?
+					entry.getTimestamp().toEpochMilli() : 0);
+
+			migratedEntries.put(entryJson);
+		}
+
+		json.put("migratedEntries", migratedEntries);
 
 		return json;
 	}

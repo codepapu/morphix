@@ -1,15 +1,29 @@
 package com.morphix.web.execute;
 
+import com.liferay.list.type.model.ListTypeDefinition;
+import com.liferay.list.type.model.ListTypeEntry;
+import com.liferay.list.type.service.ListTypeDefinitionLocalService;
+import com.liferay.list.type.service.ListTypeEntryLocalService;
 import com.liferay.object.constants.ObjectDefinitionConstants;
 import com.liferay.object.constants.ObjectFieldConstants;
+import com.liferay.object.constants.ObjectRelationshipConstants;
 import com.liferay.object.field.util.ObjectFieldUtil;
 import com.liferay.object.model.ObjectDefinition;
+import com.liferay.object.model.ObjectEntry;
 import com.liferay.object.model.ObjectField;
 import com.liferay.object.model.ObjectFolder;
+import com.liferay.object.model.ObjectLayoutTab;
+import com.liferay.object.model.ObjectRelationship;
+import com.liferay.object.model.ObjectViewColumn;
+import com.liferay.object.model.ObjectViewFilterColumn;
+import com.liferay.object.model.ObjectViewSortColumn;
 import com.liferay.object.service.ObjectDefinitionLocalService;
 import com.liferay.object.service.ObjectEntryLocalService;
 import com.liferay.object.service.ObjectFieldLocalService;
 import com.liferay.object.service.ObjectFolderLocalService;
+import com.liferay.object.service.ObjectLayoutLocalService;
+import com.liferay.object.service.ObjectRelationshipLocalService;
+import com.liferay.object.service.ObjectViewLocalService;
 import com.liferay.petra.string.StringPool;
 import com.liferay.portal.kernel.dao.jdbc.DataAccess;
 import com.liferay.portal.kernel.log.Log;
@@ -20,9 +34,12 @@ import com.liferay.portal.kernel.util.GetterUtil;
 import com.liferay.portal.kernel.util.LocaleUtil;
 import com.liferay.portal.kernel.util.Validator;
 
+import com.morphix.web.analyze.AnalyzeService;
+import com.morphix.web.analyze.EntityMigrationMode;
 import com.morphix.web.analyze.EntityMigrationPlan;
 import com.morphix.web.analyze.FieldMapping;
 import com.morphix.web.analyze.MigrationPlan;
+import com.morphix.web.analyze.RelationshipMapping;
 import com.morphix.web.analyze.TypeMappingEngine;
 
 import java.io.Serializable;
@@ -36,9 +53,12 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Queue;
 import java.util.Set;
 
 import org.osgi.service.component.annotations.Component;
@@ -49,6 +69,11 @@ import org.osgi.service.component.annotations.Reference;
  * Only registers when com.liferay.object.api is deployed.
  *
  * API signatures are for DXP 2026.Q2.
+ *
+ * Morphix v1.1: adds Picklist (ListTypeDefinition) creation, Object
+ * relationships (1-1, 1-N, N-N), scope-aware definitions, Object layout/view
+ * scaffolding, and relationship-aware data migration (topological ordering,
+ * FK resolution, many-to-many mapping table transfer).
  */
 @Component(immediate = true, service = ObjectMigrationService.class)
 public class ObjectMigrationService {
@@ -74,7 +99,11 @@ public class ObjectMigrationService {
 
 		long resolvedFolderId = objectFolder.getObjectFolderId();
 
+		_ensurePicklistDefinitions(
+			migrationPlan, userId, companyId, serviceContext, job);
+
 		int readyCount = 0;
+		int migrateEntityCount = 0;
 
 		for (EntityMigrationPlan entityPlan :
 				migrationPlan.getMutableEntityPlans()) {
@@ -82,6 +111,16 @@ public class ObjectMigrationService {
 			if (job.getStatus() == MorphixJob.Status.FAILED) {
 				break;
 			}
+
+			if (!entityPlan.getMode().isCreateObjects()) {
+				_log.info(
+					"Skipping create for " + entityPlan.getEntityName() +
+						" (mode=" + entityPlan.getMode().getKey() + ")");
+
+				continue;
+			}
+
+			migrateEntityCount++;
 
 			try {
 				_createEntityDefinition(
@@ -104,15 +143,22 @@ public class ObjectMigrationService {
 
 				_log.warn(
 					"Skipping entity " + entityPlan.getEntityName() + ": " +
-						exception.getMessage(),
-					exception);
+						exception.getMessage());
 			}
 		}
 
-		if (readyCount <= 0) {
+		if ((migrateEntityCount > 0) && (readyCount <= 0)) {
 			throw new IllegalStateException(
 				"No Object definitions were created. Check server logs " +
 					"and Object folder permissions.");
+		}
+
+		if (readyCount > 0) {
+			_createRelationships(migrationPlan, userId, job);
+
+			if (migrationPlan.isScaffoldLayouts()) {
+				_scaffoldLayouts(migrationPlan, userId);
+			}
 		}
 	}
 
@@ -219,6 +265,11 @@ public class ObjectMigrationService {
 
 	/**
 	 * Migrates data from SB tables to Object entries via JDBC + addObjectEntry.
+	 *
+	 * Entities are migrated in topological order (relationship parents
+	 * before children) so that foreign keys can be resolved to Object entry
+	 * ids as rows are inserted. Many-to-many mapping tables are migrated in
+	 * a final pass once every entity has been processed.
 	 */
 	public void migrateData(
 		MigrationPlan migrationPlan, long userId, long companyId,
@@ -226,9 +277,22 @@ public class ObjectMigrationService {
 
 		ServiceContext serviceContext = _buildServiceContext(companyId, userId);
 
-		for (EntityMigrationPlan entityPlan : migrationPlan.getEntityPlans()) {
+		Map<String, Long> legacyKeyToEntryId = new HashMap<>();
+
+		List<EntityMigrationPlan> orderedEntityPlans =
+			_orderEntitiesForMigration(migrationPlan);
+
+		for (EntityMigrationPlan entityPlan : orderedEntityPlans) {
 			if (job.getStatus() == MorphixJob.Status.FAILED) {
 				break;
+			}
+
+			if (!entityPlan.getMode().isMigrateData()) {
+				_log.info(
+					"Skipping migrate for " + entityPlan.getEntityName() +
+						" (mode=" + entityPlan.getMode().getKey() + ")");
+
+				continue;
 			}
 
 			long objectDefinitionId = entityPlan.getObjectDefinitionId();
@@ -243,7 +307,13 @@ public class ObjectMigrationService {
 
 			_migrateEntityData(
 				entityPlan, objectDefinitionId, userId, batchSize, job,
-				serviceContext);
+				serviceContext, migrationPlan, legacyKeyToEntryId);
+		}
+
+		if (job.getStatus() != MorphixJob.Status.FAILED) {
+			_migrateManyToManyRelationships(
+				migrationPlan, userId, job, serviceContext,
+				legacyKeyToEntryId);
 		}
 	}
 
@@ -256,6 +326,137 @@ public class ObjectMigrationService {
 		return serviceContext;
 	}
 
+	// ***** Picklist (ListTypeDefinition) support ***** //
+
+	/**
+	 * Creates a ListTypeDefinition (with default entries) for every
+	 * non-skipped picklist field across the whole plan, before any Object
+	 * definition is created — the definitions reference the resulting
+	 * listTypeDefinitionId at field-creation time.
+	 */
+	private void _ensurePicklistDefinitions(
+		MigrationPlan migrationPlan, long userId, long companyId,
+		ServiceContext serviceContext, MorphixJob job) {
+
+		for (EntityMigrationPlan entityPlan :
+				migrationPlan.getMutableEntityPlans()) {
+
+			if (entityPlan.getMode() != EntityMigrationMode.MIGRATE) {
+				continue;
+			}
+
+			for (FieldMapping fieldMapping :
+					entityPlan.getMutableFieldMappings()) {
+
+				if (!fieldMapping.isPicklist() || fieldMapping.isSkip()) {
+					continue;
+				}
+
+				try {
+					long listTypeDefinitionId = _ensurePicklistDefinition(
+						migrationPlan.getNamespace(),
+						entityPlan.getEntityName(), fieldMapping, userId,
+						companyId, serviceContext);
+
+					fieldMapping.setListTypeDefinitionId(
+						listTypeDefinitionId);
+				}
+				catch (Exception exception) {
+					job.incrementFailed();
+					job.addQuarantineEntry(
+						entityPlan.getEntityName(),
+						"picklist:" + fieldMapping.getColumnName(),
+						exception.getMessage());
+
+					_log.warn(
+						"Unable to create picklist for " +
+							entityPlan.getEntityName() + "." +
+								fieldMapping.getColumnName() + ": " +
+									exception.getMessage(),
+						exception);
+
+					// Field can no longer be created as a Picklist —
+					// skip it rather than fail the whole entity.
+					fieldMapping.setSkip(true);
+				}
+			}
+		}
+	}
+
+	private long _ensurePicklistDefinition(
+			String namespace, String entityName, FieldMapping fieldMapping,
+			long userId, long companyId, ServiceContext serviceContext)
+		throws Exception {
+
+		String erc = _buildPicklistErc(
+			namespace, entityName, fieldMapping.getColumnName());
+
+		ListTypeDefinition existing = null;
+
+		try {
+			existing =
+				_listTypeDefinitionLocalService.
+					fetchListTypeDefinitionByExternalReferenceCode(
+						erc, companyId);
+		}
+		catch (Exception exception) {
+			_log.debug(
+				"fetchListTypeDefinitionByERC not available or error",
+				exception);
+		}
+
+		if (existing != null) {
+			return existing.getListTypeDefinitionId();
+		}
+
+		Locale defaultLocale = LocaleUtil.getDefault();
+
+		Map<Locale, String> nameMap = new HashMap<>();
+
+		nameMap.put(
+			defaultLocale, _toLabel(fieldMapping.getObjectFieldName()));
+
+		ListTypeDefinition listTypeDefinition =
+			_listTypeDefinitionLocalService.addListTypeDefinition(
+				erc, userId, nameMap, false, new ArrayList<ListTypeEntry>(),
+				serviceContext);
+
+		long listTypeDefinitionId =
+			listTypeDefinition.getListTypeDefinitionId();
+
+		for (Map.Entry<String, String> defaultEntry :
+				_DEFAULT_PICKLIST_ENTRIES.entrySet()) {
+
+			Map<Locale, String> entryNameMap = new HashMap<>();
+
+			entryNameMap.put(defaultLocale, defaultEntry.getValue());
+
+			_listTypeEntryLocalService.addListTypeEntry(
+				null, userId, listTypeDefinitionId, defaultEntry.getKey(),
+				entryNameMap, false);
+		}
+
+		return listTypeDefinitionId;
+	}
+
+	private String _buildPicklistErc(
+		String namespace, String entityName, String fieldName) {
+
+		String erc =
+			"morphix-picklist-" +
+				GetterUtil.getString(namespace).toLowerCase() + "-" +
+					GetterUtil.getString(entityName).toLowerCase() + "-" +
+						GetterUtil.getString(fieldName).toLowerCase();
+
+		if (erc.length() > 75) {
+			erc = erc.substring(0, 75);
+		}
+
+		return erc;
+	}
+
+	// ***** Object definition creation ***** //
+
 	private void _createEntityDefinition(
 			EntityMigrationPlan entityPlan, long userId, long companyId,
 			long objectFolderId, String existingMode,
@@ -265,13 +466,9 @@ public class ObjectMigrationService {
 		String objectName = entityPlan.getObjectDefinitionName();
 		String objectErc = entityPlan.getObjectDefinitionErc();
 
-		List<ObjectField> objectFields = _buildObjectFields(entityPlan, userId);
+		assertCreatableFields(entityPlan);
 
-		if (objectFields.isEmpty()) {
-			throw new IllegalStateException(
-				"No creatable Object fields for " + objectName +
-					". Unskip at least one supported column on Analyze.");
-		}
+		List<ObjectField> objectFields = _buildObjectFields(entityPlan, userId);
 
 		ObjectDefinition existing = null;
 
@@ -325,6 +522,12 @@ public class ObjectMigrationService {
 
 		pluralLabelMap.put(defaultLocale, objectName + "s");
 
+		String scope = entityPlan.getScope();
+
+		if (Validator.isNull(scope)) {
+			scope = ObjectDefinitionConstants.SCOPE_COMPANY;
+		}
+
 		// Pass fields at create time (required before publish).
 		ObjectDefinition objectDefinition =
 			_objectDefinitionLocalService.addCustomObjectDefinition(
@@ -332,8 +535,7 @@ public class ObjectMigrationService {
 				false, true, false, false, false, false,
 				FriendlyURLResolverConstants.URL_SEPARATOR_Y_OBJECT_ENTRY,
 				labelMap, objectName, null, null, pluralLabelMap, true,
-				ObjectDefinitionConstants.SCOPE_COMPANY,
-				ObjectDefinitionConstants.STORAGE_TYPE_DEFAULT,
+				scope, ObjectDefinitionConstants.STORAGE_TYPE_DEFAULT,
 				new ArrayList<>(), objectFields, new ArrayList<>(),
 				serviceContext);
 
@@ -346,7 +548,7 @@ public class ObjectMigrationService {
 		_log.info(
 			"Created and published Object definition: " + objectName +
 				" (id=" + objectDefinitionId + ", fields=" +
-					objectFields.size() + ")");
+					objectFields.size() + ", scope=" + scope + ")");
 	}
 
 	private void _publishAndBind(
@@ -441,12 +643,37 @@ public class ObjectMigrationService {
 				continue;
 			}
 
-			String fieldName = fieldMapping.getObjectFieldName();
+			String fieldName = AnalyzeService.sanitizeFieldName(
+				fieldMapping.getObjectFieldName());
+
+			// Safety net for plans analyzed before reserved-name rename
+			// (e.g. SB column "status" still mapped to Object field "status").
+			if (!fieldName.equals(fieldMapping.getObjectFieldName())) {
+				_log.info(
+					"Renaming reserved Object field '" +
+						fieldMapping.getObjectFieldName() + "' → '" +
+						fieldName + "' for " + entityPlan.getEntityName());
+
+				fieldMapping.setObjectFieldName(fieldName);
+			}
+
 			String label = _toLabel(fieldName);
 
-			ObjectField objectField = ObjectFieldUtil.createObjectField(
-				fieldMapping.getBusinessType(), fieldMapping.getDbType(),
-				label, fieldName, fieldMapping.isRequired());
+			ObjectField objectField;
+
+			if (fieldMapping.isPicklist()) {
+				objectField = ObjectFieldUtil.createObjectField(
+					fieldMapping.getBusinessType(), null,
+					fieldMapping.getDbType(), false, false, null, label,
+					fieldMapping.getListTypeDefinitionId(), fieldName, null,
+					ObjectFieldConstants.READ_ONLY_FALSE, null,
+					fieldMapping.isRequired(), false);
+			}
+			else {
+				objectField = ObjectFieldUtil.createObjectField(
+					fieldMapping.getBusinessType(), fieldMapping.getDbType(),
+					label, fieldName, fieldMapping.isRequired());
+			}
 
 			objectField.setUserId(userId);
 
@@ -457,21 +684,38 @@ public class ObjectMigrationService {
 	}
 
 	private boolean _isCreatableField(FieldMapping fieldMapping) {
-		if (fieldMapping.isSkip() || fieldMapping.isPrimaryKey() ||
-			fieldMapping.isSystem()) {
+		return !fieldMapping.isSkip() &&
+			fieldMapping.isObjectFieldCandidate();
+	}
 
-			return false;
+	/**
+	 * Fail fast with an actionable message when Analyze left every mappable
+	 * column skipped (common UX mix-up: checking Skip on business fields).
+	 */
+	public static void assertCreatableFields(EntityMigrationPlan entityPlan) {
+		int creatable = entityPlan.creatableFieldCount();
+
+		if (creatable > 0) {
+			return;
 		}
 
-		if (TypeMappingEngine.STATUS_BLOCKED.equals(
-				fieldMapping.getStatus())) {
+		List<String> skippedCandidates =
+			entityPlan.getSkippedObjectFieldCandidateNames();
 
-			return false;
+		if (!skippedCandidates.isEmpty()) {
+			throw new IllegalStateException(
+				"No creatable Object fields for " +
+					entityPlan.getEntityName() +
+					". These columns are marked Skip on Analyze — uncheck " +
+					"Skip (or check Include) for at least one of: " +
+					String.join(", ", skippedCandidates) +
+					". Then Save Field Mappings and re-run Dry-Run.");
 		}
 
-		return Validator.isNotNull(fieldMapping.getBusinessType()) &&
-			Validator.isNotNull(fieldMapping.getDbType()) &&
-			Validator.isNotNull(fieldMapping.getObjectFieldName());
+		throw new IllegalStateException(
+			"No creatable Object fields for " + entityPlan.getEntityName() +
+				". The service.xml only has PK/system/relationship/blocked " +
+				"columns — add at least one business column to migrate.");
 	}
 
 	private void _setRestContextPath(
@@ -573,23 +817,341 @@ public class ObjectMigrationService {
 			folderErc, userId, labelMap, folderName);
 	}
 
+	// ***** Object relationships ***** //
+
+	/**
+	 * Creates Object relationships for every non-skipped RelationshipMapping,
+	 * once all Object definitions in the plan have been published. Parent =
+	 * fromEntity, child = toEntity (the child receives the auto-generated
+	 * relationship field).
+	 */
+	private void _createRelationships(
+		MigrationPlan migrationPlan, long userId, MorphixJob job) {
+
+		for (RelationshipMapping relationshipMapping :
+				migrationPlan.getMutableRelationshipMappings()) {
+
+			if (relationshipMapping.isSkip()) {
+				continue;
+			}
+
+			if (job.getStatus() == MorphixJob.Status.FAILED) {
+				break;
+			}
+
+			String relationshipName =
+				relationshipMapping.getRelationshipName();
+
+			EntityMigrationPlan fromPlan = migrationPlan.findEntityPlan(
+				relationshipMapping.getFromEntity());
+			EntityMigrationPlan toPlan = migrationPlan.findEntityPlan(
+				relationshipMapping.getToEntity());
+
+			if ((fromPlan == null) || (toPlan == null)) {
+				_log.warn(
+					"Skipping relationship " + relationshipName +
+						": unknown entity (" +
+							relationshipMapping.getFromEntity() + " -> " +
+								relationshipMapping.getToEntity() + ")");
+
+				continue;
+			}
+
+			long parentObjectDefinitionId = fromPlan.getObjectDefinitionId();
+			long childObjectDefinitionId = toPlan.getObjectDefinitionId();
+
+			if ((parentObjectDefinitionId <= 0) ||
+				(childObjectDefinitionId <= 0)) {
+
+				_log.warn(
+					"Skipping relationship " + relationshipName +
+						": missing Object definition for " +
+							relationshipMapping.getFromEntity() + " or " +
+								relationshipMapping.getToEntity());
+
+				continue;
+			}
+
+			try {
+				String erc = _buildRelationshipErc(relationshipName);
+
+				Locale defaultLocale = LocaleUtil.getDefault();
+
+				Map<Locale, String> labelMap = new HashMap<>();
+
+				labelMap.put(defaultLocale, _toLabel(relationshipName));
+
+				String deletionType = relationshipMapping.getDeletionType();
+
+				if (Validator.isNull(deletionType)) {
+					deletionType =
+						ObjectRelationshipConstants.DELETION_TYPE_PREVENT;
+				}
+
+				ObjectRelationship objectRelationship =
+					_objectRelationshipLocalService.addObjectRelationship(
+						erc, userId, parentObjectDefinitionId,
+						childObjectDefinitionId, 0, deletionType, false,
+						labelMap, relationshipName, false,
+						relationshipMapping.getObjectType(), null);
+
+				relationshipMapping.setObjectRelationshipId(
+					objectRelationship.getObjectRelationshipId());
+
+				long objectFieldId2 = objectRelationship.getObjectFieldId2();
+
+				if (objectFieldId2 > 0) {
+					ObjectField objectField =
+						_objectFieldLocalService.fetchObjectField(
+							objectFieldId2);
+
+					if (objectField != null) {
+						relationshipMapping.setObjectFieldName(
+							objectField.getName());
+					}
+				}
+
+				_log.info(
+					"Created Object relationship " + relationshipName +
+						" (" + fromPlan.getEntityName() + " -> " +
+							toPlan.getEntityName() + ", type=" +
+								relationshipMapping.getObjectType() + ")");
+			}
+			catch (Exception exception) {
+				job.incrementFailed();
+				job.addQuarantineEntry(
+					relationshipName, "relationship",
+					exception.getMessage());
+
+				_log.warn(
+					"Unable to create relationship " + relationshipName +
+						": " + exception.getMessage(),
+					exception);
+			}
+		}
+	}
+
+	private String _buildRelationshipErc(String relationshipName) {
+		String erc =
+			"morphix-rel-" +
+				GetterUtil.getString(relationshipName).toLowerCase();
+
+		if (erc.length() > 75) {
+			erc = erc.substring(0, 75);
+		}
+
+		return erc;
+	}
+
+	// ***** Layout / view scaffolding ***** //
+
+	/**
+	 * Best-effort creation of a default Object layout and Object view for
+	 * every entity that has a live Object definition. Failures are logged
+	 * and swallowed — they must not fail the overall job.
+	 */
+	private void _scaffoldLayouts(MigrationPlan migrationPlan, long userId) {
+		Locale defaultLocale = LocaleUtil.getDefault();
+
+		for (EntityMigrationPlan entityPlan :
+				migrationPlan.getEntityPlans()) {
+
+			long objectDefinitionId = entityPlan.getObjectDefinitionId();
+
+			if (objectDefinitionId <= 0) {
+				continue;
+			}
+
+			Map<Locale, String> nameMap = new HashMap<>();
+
+			nameMap.put(
+				defaultLocale, entityPlan.getObjectDefinitionName());
+
+			try {
+				_objectLayoutLocalService.addObjectLayout(
+					userId, objectDefinitionId, true, nameMap,
+					Collections.<ObjectLayoutTab>emptyList());
+			}
+			catch (Exception exception) {
+				_log.info(
+					"Unable to create Object layout for " +
+						entityPlan.getEntityName() + ": " +
+							exception.getMessage());
+			}
+
+			try {
+				_objectViewLocalService.addObjectView(
+					userId, objectDefinitionId, true, nameMap,
+					Collections.<ObjectViewColumn>emptyList(),
+					Collections.<ObjectViewFilterColumn>emptyList(),
+					Collections.<ObjectViewSortColumn>emptyList());
+			}
+			catch (Exception exception) {
+				_log.info(
+					"Unable to create Object view for " +
+						entityPlan.getEntityName() + ": " +
+							exception.getMessage());
+			}
+		}
+	}
+
+	// ***** Data migration ***** //
+
+	/**
+	 * Orders entities so that relationship parents (oneToOne / oneToMany)
+	 * are migrated before their children, using Kahn's algorithm.
+	 * manyToMany relationships do not constrain order — those rows are
+	 * associated in a final pass by {@link #_migrateManyToManyRelationships}.
+	 * Any cycle remainder is appended in original plan order.
+	 */
+	private List<EntityMigrationPlan> _orderEntitiesForMigration(
+		MigrationPlan migrationPlan) {
+
+		List<EntityMigrationPlan> entityPlans =
+			migrationPlan.getEntityPlans();
+
+		Map<String, EntityMigrationPlan> plansByName = new HashMap<>();
+
+		for (EntityMigrationPlan entityPlan : entityPlans) {
+			plansByName.put(entityPlan.getEntityName(), entityPlan);
+		}
+
+		Map<String, Set<String>> childrenByParent = new HashMap<>();
+		Map<String, Integer> inDegree = new HashMap<>();
+
+		for (EntityMigrationPlan entityPlan : entityPlans) {
+			inDegree.put(entityPlan.getEntityName(), 0);
+		}
+
+		for (RelationshipMapping relationshipMapping :
+				migrationPlan.getRelationshipMappings()) {
+
+			if (relationshipMapping.isSkip() ||
+				relationshipMapping.isManyToMany()) {
+
+				continue;
+			}
+
+			String parent = relationshipMapping.getFromEntity();
+			String child = relationshipMapping.getToEntity();
+
+			if (!plansByName.containsKey(parent) ||
+				!plansByName.containsKey(child) || parent.equals(child)) {
+
+				continue;
+			}
+
+			Set<String> children = childrenByParent.get(parent);
+
+			if (children == null) {
+				children = new HashSet<>();
+
+				childrenByParent.put(parent, children);
+			}
+
+			if (children.add(child)) {
+				inDegree.put(child, inDegree.get(child) + 1);
+			}
+		}
+
+		Queue<String> queue = new LinkedList<>();
+
+		for (EntityMigrationPlan entityPlan : entityPlans) {
+			if (inDegree.get(entityPlan.getEntityName()) == 0) {
+				queue.add(entityPlan.getEntityName());
+			}
+		}
+
+		List<String> orderedNames = new ArrayList<>();
+		Set<String> visited = new HashSet<>();
+
+		while (!queue.isEmpty()) {
+			String name = queue.poll();
+
+			if (!visited.add(name)) {
+				continue;
+			}
+
+			orderedNames.add(name);
+
+			Set<String> children = childrenByParent.get(name);
+
+			if (children == null) {
+				continue;
+			}
+
+			for (String child : children) {
+				int remaining = inDegree.get(child) - 1;
+
+				inDegree.put(child, remaining);
+
+				if (remaining == 0) {
+					queue.add(child);
+				}
+			}
+		}
+
+		// Cycle remainder (should not normally happen) — keep plan order.
+		for (EntityMigrationPlan entityPlan : entityPlans) {
+			if (!visited.contains(entityPlan.getEntityName())) {
+				orderedNames.add(entityPlan.getEntityName());
+			}
+		}
+
+		List<EntityMigrationPlan> orderedPlans = new ArrayList<>();
+
+		for (String name : orderedNames) {
+			orderedPlans.add(plansByName.get(name));
+		}
+
+		return orderedPlans;
+	}
+
+	/**
+	 * Returns the non-skipped, non-manyToMany relationships for which
+	 * {@code entityName} is the child (toEntity) — i.e. the relationships
+	 * whose foreign key column lives on this entity's table.
+	 */
+	private List<RelationshipMapping> _getChildRelationships(
+		MigrationPlan migrationPlan, String entityName) {
+
+		List<RelationshipMapping> childRelationships = new ArrayList<>();
+
+		for (RelationshipMapping relationshipMapping :
+				migrationPlan.getRelationshipMappings()) {
+
+			if (relationshipMapping.isSkip() ||
+				relationshipMapping.isManyToMany()) {
+
+				continue;
+			}
+
+			if (entityName.equals(relationshipMapping.getToEntity())) {
+				childRelationships.add(relationshipMapping);
+			}
+		}
+
+		return childRelationships;
+	}
+
 	private void _migrateEntityData(
 		EntityMigrationPlan entityPlan, long objectDefinitionId, long userId,
-		int batchSize, MorphixJob job, ServiceContext serviceContext) {
+		int batchSize, MorphixJob job, ServiceContext serviceContext,
+		MigrationPlan migrationPlan, Map<String, Long> legacyKeyToEntryId) {
 
 		String table = entityPlan.getTable();
+		String entityName = entityPlan.getEntityName();
+		boolean siteScoped = entityPlan.isSiteScoped();
 
 		FieldMapping pkMapping = entityPlan.getPkFieldMapping();
 		String pkColumn = (pkMapping != null) ? pkMapping.getColumnName() : null;
 
 		List<FieldMapping> selectMappings = new ArrayList<>();
 
-		if (pkMapping != null) {
-			selectMappings.add(pkMapping);
-		}
-
 		for (FieldMapping fm : entityPlan.getFieldMappings()) {
-			if (fm.isSkip() || fm.isPrimaryKey() || fm.isSystem()) {
+			if (fm.isSkip() || fm.isPrimaryKey() || fm.isSystem() ||
+				fm.isRelationship()) {
+
 				continue;
 			}
 
@@ -604,7 +1166,30 @@ public class ObjectMigrationService {
 			selectMappings.add(fm);
 		}
 
+		List<RelationshipMapping> childRelationships = _getChildRelationships(
+			migrationPlan, entityName);
+
+		List<String> rawColumns = new ArrayList<>();
+		Set<String> seenColumns = new HashSet<>();
+
+		_addColumn(rawColumns, seenColumns, pkColumn);
+
+		if (siteScoped) {
+			_addColumn(rawColumns, seenColumns, "groupId");
+		}
+
+		for (RelationshipMapping relationshipMapping : childRelationships) {
+			_addColumn(
+				rawColumns, seenColumns,
+				relationshipMapping.getColumnName());
+		}
+
+		for (FieldMapping fm : selectMappings) {
+			_addColumn(rawColumns, seenColumns, fm.getColumnName());
+		}
+
 		long totalRows = 0;
+		boolean tableExists = true;
 
 		try (Connection connection = DataAccess.getConnection();
 			Statement countStatement = connection.createStatement();
@@ -616,9 +1201,17 @@ public class ObjectMigrationService {
 			}
 		}
 		catch (Exception exception) {
-			_log.warn(
-				"Unable to count rows for " + table + ": " +
-					exception.getMessage());
+			tableExists = false;
+
+			_log.info(
+				"Source table '" + table +
+					"' does not exist or is inaccessible (" +
+						exception.getMessage() + ") — skipping data migration for " +
+							entityName);
+		}
+
+		if (!tableExists) {
+			return;
 		}
 
 		job.setPendingCount((int)Math.min(totalRows, Integer.MAX_VALUE));
@@ -631,7 +1224,7 @@ public class ObjectMigrationService {
 			}
 
 			String sql = _buildSelectSql(
-				table, selectMappings, pkColumn, offset, batchSize);
+				table, rawColumns, pkColumn, offset, batchSize);
 
 			boolean hasRows = false;
 
@@ -645,16 +1238,14 @@ public class ObjectMigrationService {
 				while (resultSet.next()) {
 					hasRows = true;
 
-					String pkValue = null;
-
-					Map<String, Serializable> values = new HashMap<>();
-
 					Map<String, Integer> colIndexMap = new HashMap<>();
 
 					for (int i = 1; i <= columnCount; i++) {
 						colIndexMap.put(
 							metaData.getColumnLabel(i).toLowerCase(), i);
 					}
+
+					String pkValue = null;
 
 					if (pkColumn != null) {
 						Integer pkIdx = colIndexMap.get(
@@ -668,11 +1259,57 @@ public class ObjectMigrationService {
 						}
 					}
 
-					for (FieldMapping fm : selectMappings) {
-						if (fm.isPrimaryKey()) {
+					long groupId = 0L;
+
+					if (siteScoped) {
+						Integer groupIdIdx = colIndexMap.get("groupid");
+
+						if (groupIdIdx != null) {
+							groupId = GetterUtil.getLong(
+								resultSet.getObject(groupIdIdx));
+						}
+					}
+
+					Map<String, Serializable> values = new HashMap<>();
+
+					for (RelationshipMapping relationshipMapping :
+							childRelationships) {
+
+						String objectFieldName =
+							relationshipMapping.getObjectFieldName();
+
+						if (Validator.isNull(objectFieldName)) {
 							continue;
 						}
 
+						Integer fkIdx = colIndexMap.get(
+							relationshipMapping.getColumnName().
+								toLowerCase());
+
+						if (fkIdx == null) {
+							continue;
+						}
+
+						Object fkObj = resultSet.getObject(fkIdx);
+
+						if (fkObj == null) {
+							continue;
+						}
+
+						String legacyKey =
+							relationshipMapping.getFromEntity() + ":" +
+								String.valueOf(fkObj);
+
+						Long parentObjectEntryId = legacyKeyToEntryId.get(
+							legacyKey);
+
+						if (parentObjectEntryId != null) {
+							values.put(
+								objectFieldName, parentObjectEntryId);
+						}
+					}
+
+					for (FieldMapping fm : selectMappings) {
 						Integer colIdx = colIndexMap.get(
 							fm.getColumnName().toLowerCase());
 
@@ -702,11 +1339,20 @@ public class ObjectMigrationService {
 						//   long userId, long objectDefinitionId,
 						//   long objectEntryFolderId, Map values,
 						//   ServiceContext)
-						_objectEntryLocalService.addOrUpdateObjectEntry(
-							erc, 0L, userId, objectDefinitionId, 0L, values,
-							serviceContext);
+						ObjectEntry objectEntry =
+							_objectEntryLocalService.addOrUpdateObjectEntry(
+								erc, groupId, userId, objectDefinitionId, 0L,
+								values, serviceContext);
 
 						job.incrementCompleted();
+						job.addMigratedEntry(
+							entityName, erc, objectDefinitionId);
+
+						if (Validator.isNotNull(pkValue)) {
+							legacyKeyToEntryId.put(
+								entityName + ":" + pkValue,
+								objectEntry.getObjectEntryId());
+						}
 					}
 					catch (Exception exception) {
 						job.incrementFailed();
@@ -714,12 +1360,11 @@ public class ObjectMigrationService {
 						String pv = (pkValue != null) ? pkValue : "?";
 
 						job.addQuarantineEntry(
-							entityPlan.getEntityName(), pv,
-							exception.getMessage());
+							entityName, pv, exception.getMessage());
 
 						_log.debug(
 							"Quarantined entry pk=" + pv + " for " +
-								entityPlan.getEntityName(),
+								entityName,
 							exception);
 					}
 				}
@@ -730,8 +1375,7 @@ public class ObjectMigrationService {
 					exception);
 
 				job.addQuarantineEntry(
-					entityPlan.getEntityName(), "batch@" + offset,
-					exception.getMessage());
+					entityName, "batch@" + offset, exception.getMessage());
 			}
 
 			if (!hasRows) {
@@ -742,25 +1386,38 @@ public class ObjectMigrationService {
 		}
 	}
 
+	private void _addColumn(
+		List<String> rawColumns, Set<String> seenColumns, String columnName) {
+
+		if (Validator.isNull(columnName)) {
+			return;
+		}
+
+		if (seenColumns.add(columnName.toLowerCase())) {
+			rawColumns.add(columnName);
+		}
+	}
+
 	private String _buildSelectSql(
-		String table, List<FieldMapping> selectMappings, String pkColumn,
-		int offset, int batchSize) {
+		String table, List<String> rawColumns, String pkColumn, int offset,
+		int batchSize) {
 
 		StringBuilder sb = new StringBuilder("SELECT ");
 
-		boolean first = true;
-
-		for (FieldMapping fm : selectMappings) {
-			if (!first) {
-				sb.append(", ");
-			}
-
-			sb.append(fm.getColumnName());
-			first = false;
-		}
-
-		if (first) {
+		if (rawColumns.isEmpty()) {
 			sb.append('*');
+		}
+		else {
+			boolean first = true;
+
+			for (String columnName : rawColumns) {
+				if (!first) {
+					sb.append(", ");
+				}
+
+				sb.append(columnName);
+				first = false;
+			}
 		}
 
 		sb.append(" FROM ");
@@ -777,6 +1434,161 @@ public class ObjectMigrationService {
 		sb.append(offset);
 
 		return sb.toString();
+	}
+
+	// ***** Many-to-many mapping table migration ***** //
+
+	/**
+	 * Migrates every non-skipped manyToMany RelationshipMapping's mapping
+	 * table once all entity data has been migrated (so both sides of the
+	 * relationship are already resolvable via legacyKeyToEntryId).
+	 */
+	private void _migrateManyToManyRelationships(
+		MigrationPlan migrationPlan, long userId, MorphixJob job,
+		ServiceContext serviceContext, Map<String, Long> legacyKeyToEntryId) {
+
+		for (RelationshipMapping relationshipMapping :
+				migrationPlan.getRelationshipMappings()) {
+
+			if (relationshipMapping.isSkip() ||
+				!relationshipMapping.isManyToMany()) {
+
+				continue;
+			}
+
+			if (job.getStatus() == MorphixJob.Status.FAILED) {
+				break;
+			}
+
+			_migrateManyToManyRelationship(
+				migrationPlan, relationshipMapping, userId, job,
+				serviceContext, legacyKeyToEntryId);
+		}
+	}
+
+	private void _migrateManyToManyRelationship(
+		MigrationPlan migrationPlan, RelationshipMapping relationshipMapping,
+		long userId, MorphixJob job, ServiceContext serviceContext,
+		Map<String, Long> legacyKeyToEntryId) {
+
+		String relationshipName = relationshipMapping.getRelationshipName();
+
+		long objectRelationshipId =
+			relationshipMapping.getObjectRelationshipId();
+
+		if (objectRelationshipId <= 0) {
+			job.addQuarantineEntry(
+				relationshipName, "mappingTable",
+				"No Object relationship was created for " +
+					relationshipName + " — run Create Objects first");
+
+			return;
+		}
+
+		EntityMigrationPlan fromPlan = migrationPlan.findEntityPlan(
+			relationshipMapping.getFromEntity());
+		EntityMigrationPlan toPlan = migrationPlan.findEntityPlan(
+			relationshipMapping.getToEntity());
+
+		FieldMapping fromPk = (fromPlan != null)
+			? fromPlan.getPkFieldMapping() : null;
+		FieldMapping toPk = (toPlan != null) ? toPlan.getPkFieldMapping() : null;
+
+		if ((fromPk == null) || (toPk == null)) {
+			job.addQuarantineEntry(
+				relationshipName, "mappingTable",
+				"Unable to resolve primary key columns for " +
+					relationshipName);
+
+			return;
+		}
+
+		String mappingTable = relationshipMapping.getMappingTable();
+
+		if (Validator.isNull(mappingTable)) {
+			job.addQuarantineEntry(
+				relationshipName, "mappingTable",
+				"No mapping table configured for " + relationshipName);
+
+			return;
+		}
+
+		String column1 = fromPk.getColumnName();
+		String column2 = toPk.getColumnName();
+
+		List<String> tableCandidates = new ArrayList<>();
+
+		tableCandidates.add(mappingTable);
+		tableCandidates.add(
+			migrationPlan.getNamespace() + StringPool.UNDERLINE +
+				mappingTable);
+
+		Exception lastException = null;
+
+		for (String candidateTable : tableCandidates) {
+			String sql =
+				"SELECT " + column1 + ", " + column2 + " FROM " +
+					candidateTable;
+
+			try (Connection connection = DataAccess.getConnection();
+				Statement statement = connection.createStatement();
+				ResultSet resultSet = statement.executeQuery(sql)) {
+
+				while (resultSet.next()) {
+					Object value1 = resultSet.getObject(1);
+					Object value2 = resultSet.getObject(2);
+
+					Long objectEntryId1 = legacyKeyToEntryId.get(
+						relationshipMapping.getFromEntity() + ":" +
+							String.valueOf(value1));
+					Long objectEntryId2 = legacyKeyToEntryId.get(
+						relationshipMapping.getToEntity() + ":" +
+							String.valueOf(value2));
+
+					if ((objectEntryId1 == null) ||
+						(objectEntryId2 == null)) {
+
+						job.incrementFailed();
+						job.addQuarantineEntry(
+							relationshipName, value1 + "-" + value2,
+							"Unresolved Object entry for mapping row");
+
+						continue;
+					}
+
+					try {
+						_objectRelationshipLocalService.
+							addObjectRelationshipMappingTableValues(
+								userId, objectRelationshipId, objectEntryId1,
+								objectEntryId2, serviceContext);
+
+						job.incrementCompleted();
+					}
+					catch (Exception exception) {
+						job.incrementFailed();
+						job.addQuarantineEntry(
+							relationshipName, value1 + "-" + value2,
+							exception.getMessage());
+					}
+				}
+
+				return;
+			}
+			catch (Exception exception) {
+				lastException = exception;
+
+				_log.debug(
+					"Mapping table " + candidateTable + " not usable for " +
+						relationshipName,
+					exception);
+			}
+		}
+
+		job.addQuarantineEntry(
+			relationshipName, "mappingTable",
+			"Unable to query mapping table " + mappingTable +
+				((lastException != null)
+					? ": " + lastException.getMessage() : ""));
 	}
 
 	private String _toLabel(String fieldName) {
@@ -800,6 +1612,24 @@ public class ObjectMigrationService {
 		return sb.toString();
 	}
 
+	private static final Map<String, String> _DEFAULT_PICKLIST_ENTRIES =
+		new LinkedHashMap<>();
+
+	static {
+		_DEFAULT_PICKLIST_ENTRIES.put("0", "Draft");
+		_DEFAULT_PICKLIST_ENTRIES.put("1", "Approved");
+		_DEFAULT_PICKLIST_ENTRIES.put("2", "Inactive");
+		_DEFAULT_PICKLIST_ENTRIES.put("3", "Pending");
+		_DEFAULT_PICKLIST_ENTRIES.put("4", "Rejected");
+		_DEFAULT_PICKLIST_ENTRIES.put("5", "Other");
+	}
+
+	@Reference
+	private ListTypeDefinitionLocalService _listTypeDefinitionLocalService;
+
+	@Reference
+	private ListTypeEntryLocalService _listTypeEntryLocalService;
+
 	@Reference
 	private ObjectDefinitionLocalService _objectDefinitionLocalService;
 
@@ -811,6 +1641,15 @@ public class ObjectMigrationService {
 
 	@Reference
 	private ObjectFolderLocalService _objectFolderLocalService;
+
+	@Reference
+	private ObjectLayoutLocalService _objectLayoutLocalService;
+
+	@Reference
+	private ObjectRelationshipLocalService _objectRelationshipLocalService;
+
+	@Reference
+	private ObjectViewLocalService _objectViewLocalService;
 
 	private static final Log _log = LogFactoryUtil.getLog(
 		ObjectMigrationService.class);

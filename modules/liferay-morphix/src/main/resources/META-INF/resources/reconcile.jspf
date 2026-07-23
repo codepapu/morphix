@@ -3,14 +3,11 @@ ReconcileReport reconcileReport =
 	(ReconcileReport)request.getAttribute("reconcileReport");
 %>
 
-<div class="sheet-text mb-3">
-	<liferay-ui:message key="reconcile-help" />
-</div>
-
 <%
 if (!objectsApiAvailable) {
 %>
 	<clay:stripe
+		class="mb-4"
 		displayType="danger"
 		message='<%= LanguageUtil.get(request, "objects-api-unavailable") %>'
 	/>
@@ -19,6 +16,7 @@ if (!objectsApiAvailable) {
 else if (migrationPlan == null) {
 %>
 	<clay:stripe
+		class="mb-4"
 		displayType="info"
 		message='<%= LanguageUtil.get(request, "no-plan-found") %>'
 	/>
@@ -27,16 +25,14 @@ else if (migrationPlan == null) {
 else {
 %>
 
-	<portlet:actionURL name="runReconcile" var="reconcileURL" />
+	<div class="d-flex align-items-center mb-4" style="gap: 0.5rem;">
+		<portlet:actionURL name="runReconcile" var="reconcileURL" />
 
-	<div class="d-flex align-items-center flex-wrap gap-2 mb-4">
 		<form action="<%= HtmlUtil.escapeAttribute(reconcileURL) %>" class="mb-0" method="post">
 			<input name="p_auth" type="hidden" value="<%= HtmlUtil.escapeAttribute(AuthTokenUtil.getToken(request)) %>" />
 			<input name="<portlet:namespace />tabs1" type="hidden" value="reconcile" />
 			<button class="btn btn-primary" type="submit">
-				<span class="inline-item inline-item-before">
-					<clay:icon symbol="reload" />
-				</span>
+				<clay:icon class="mr-1" symbol="reload" />
 				<liferay-ui:message key="run-reconcile" />
 			</button>
 		</form>
@@ -46,10 +42,8 @@ else {
 		%>
 			<portlet:resourceURL id="downloadReconcileCsv" var="downloadReconcileUrl" />
 
-			<a class="btn btn-secondary" href="<%= HtmlUtil.escapeAttribute(downloadReconcileUrl) %>">
-				<span class="inline-item inline-item-before">
-					<clay:icon symbol="download" />
-				</span>
+			<a class="btn btn-outline-secondary" href="<%= HtmlUtil.escapeAttribute(downloadReconcileUrl) %>">
+				<clay:icon class="mr-1" symbol="download" />
 				CSV
 			</a>
 		<%
@@ -59,75 +53,138 @@ else {
 
 <%
 }
-%>
 
-<%
 if (reconcileReport != null) {
 %>
 
-	<clay:stripe
-		displayType="<%= reconcileReport.isAllPass() ? "success" : "danger" %>"
-		message='<%= LanguageUtil.get(request, reconcileReport.isAllPass() ? "reconcile-all-pass" : "reconcile-has-failures") %>'
-	/>
+	<div class="card mb-4">
+		<div class="card-header">
+			<h2 class="card-title">
+				<liferay-ui:message key="reconcile-results" />
+			</h2>
+			<span class="text-secondary small">
+				<liferay-ui:message key="generated-at" /> <%= reconcileReport.getGeneratedAt() %>
+			</span>
+		</div>
 
-	<p class="text-secondary small mb-3">
-		<liferay-ui:message key="generated-at" />
-		<%= reconcileReport.getGeneratedAt() %>
-	</p>
+		<div class="card-body pb-0">
+			<clay:stripe
+				class="mb-3"
+				displayType="<%= reconcileReport.isAllPass() ? "success" : "danger" %>"
+				message='<%= LanguageUtil.get(request, reconcileReport.isAllPass() ? "reconcile-all-pass" : "reconcile-has-failures") %>'
+			/>
+		</div>
 
-	<div class="table-responsive">
-		<table class="table table-autofit table-list table-hover table-striped mb-0">
-			<thead>
-				<tr>
-					<th><liferay-ui:message key="entity" /></th>
-					<th><liferay-ui:message key="table" /></th>
-					<th class="text-right"><liferay-ui:message key="sb-rows" /></th>
-					<th class="text-right"><liferay-ui:message key="object-entries" /></th>
-					<th><liferay-ui:message key="result" /></th>
-					<th><liferay-ui:message key="sample-ercs" /></th>
-					<th><liferay-ui:message key="detail" /></th>
-				</tr>
-			</thead>
-			<tbody>
-				<%
-				for (ReconcileReport.EntityReconcileResult result :
-						reconcileReport.getResults()) {
-
-					String resultLabel = result.isPass() ? "success" : "danger";
-				%>
+		<div class="table-responsive">
+			<table class="table table-autofit table-hover table-striped mb-0">
+				<thead>
 					<tr>
-						<td>
-							<strong><%= HtmlUtil.escape(result.getEntityName()) %></strong>
-						</td>
-						<td>
-							<code class="<%= result.isPass() ? "" : "text-danger" %>"><%= HtmlUtil.escape(result.getTable()) %></code>
-						</td>
-						<td class="text-right text-nowrap">
-							<%= result.getSbRowCount() >= 0 ? result.getSbRowCount() : "N/A" %>
-						</td>
-						<td class="text-right text-nowrap">
-							<%= result.getObjectEntryCount() >= 0 ? result.getObjectEntryCount() : "N/A" %>
-						</td>
-						<td>
-							<span class="label label-<%= resultLabel %>">
-								<span class="label-item label-item-expand">
-									<liferay-ui:message key="<%= result.isPass() ? "pass" : "fail" %>" />
-								</span>
-							</span>
-						</td>
-						<td class="text-secondary small" style="max-width:12rem">
-							<%= HtmlUtil.escape(String.join(", ", result.getSampleErcs())) %>
-						</td>
-						<td class="small<%= result.isPass() ? "" : " text-danger" %>" style="max-width:16rem">
-							<%= HtmlUtil.escape(result.getErrorMessage() != null ? result.getErrorMessage() : "") %>
-						</td>
+						<th><liferay-ui:message key="entity" /></th>
+						<th><liferay-ui:message key="table" /></th>
+						<th class="text-right"><liferay-ui:message key="sb-rows" /></th>
+						<th class="text-right"><liferay-ui:message key="object-entries" /></th>
+						<th><liferay-ui:message key="result" /></th>
+						<th><liferay-ui:message key="sample-ercs" /></th>
+						<th><liferay-ui:message key="detail" /></th>
 					</tr>
-				<%
-				}
-				%>
-			</tbody>
-		</table>
+				</thead>
+				<tbody>
+					<%
+					for (ReconcileReport.EntityReconcileResult result :
+							reconcileReport.getResults()) {
+
+						String resultLabel = result.isPass() ? "success" : "danger";
+					%>
+						<tr>
+							<td class="font-weight-bold">
+								<%= HtmlUtil.escape(result.getEntityName()) %>
+							</td>
+							<td>
+								<code class="<%= result.isPass() ? "" : "text-danger" %>"><%= HtmlUtil.escape(result.getTable()) %></code>
+							</td>
+							<td class="text-right text-nowrap">
+								<%= result.getSbRowCount() >= 0 ? result.getSbRowCount() : "N/A" %>
+							</td>
+							<td class="text-right text-nowrap">
+								<%= result.getObjectEntryCount() >= 0 ? result.getObjectEntryCount() : "N/A" %>
+							</td>
+							<td>
+								<span class="label label-<%= resultLabel %>">
+									<span class="label-item label-item-expand">
+										<liferay-ui:message key="<%= result.isPass() ? "pass" : "fail" %>" />
+									</span>
+								</span>
+							</td>
+							<td class="text-secondary small morphix-reason-cell">
+								<%= HtmlUtil.escape(String.join(", ", result.getSampleErcs())) %>
+							</td>
+							<td class="small<%= result.isPass() ? "" : " text-danger" %> morphix-reason-cell">
+								<%= HtmlUtil.escape(result.getErrorMessage() != null ? result.getErrorMessage() : "") %>
+							</td>
+						</tr>
+					<%
+					}
+					%>
+				</tbody>
+			</table>
+		</div>
 	</div>
+
+	<%
+	if (!reconcileReport.getRelationshipResults().isEmpty()) {
+	%>
+		<div class="card mb-4">
+			<div class="card-header">
+				<h2 class="card-title">
+					<liferay-ui:message key="relationships" />
+				</h2>
+			</div>
+
+			<div class="table-responsive">
+				<table class="table table-autofit table-hover table-striped mb-0">
+					<thead>
+						<tr>
+							<th><liferay-ui:message key="name" /></th>
+							<th><liferay-ui:message key="cardinality" /></th>
+							<th class="text-right"><liferay-ui:message key="sb-links" /></th>
+							<th class="text-right"><liferay-ui:message key="object-links" /></th>
+							<th><liferay-ui:message key="result" /></th>
+							<th><liferay-ui:message key="detail" /></th>
+						</tr>
+					</thead>
+					<tbody>
+						<%
+						for (ReconcileReport.RelationshipReconcileResult result :
+								reconcileReport.getRelationshipResults()) {
+
+							String resultLabel = result.isPass() ? "success" : "danger";
+						%>
+							<tr>
+								<td class="font-weight-bold"><%= HtmlUtil.escape(result.getRelationshipName()) %></td>
+								<td><code><%= HtmlUtil.escape(result.getCardinality()) %></code></td>
+								<td class="text-right"><%= result.getSbLinkCount() >= 0 ? result.getSbLinkCount() : "N/A" %></td>
+								<td class="text-right"><%= result.getObjectLinkCount() >= 0 ? result.getObjectLinkCount() : "N/A" %></td>
+								<td>
+									<span class="label label-<%= resultLabel %>">
+										<span class="label-item label-item-expand">
+											<liferay-ui:message key="<%= result.isPass() ? "pass" : "fail" %>" />
+										</span>
+									</span>
+								</td>
+								<td class="small<%= result.isPass() ? "" : " text-danger" %> morphix-reason-cell">
+									<%= HtmlUtil.escape(result.getErrorMessage() != null ? result.getErrorMessage() : "") %>
+								</td>
+							</tr>
+						<%
+						}
+						%>
+					</tbody>
+				</table>
+			</div>
+		</div>
+	<%
+	}
+	%>
 
 	<%@ include file="/api_details.jspf" %>
 

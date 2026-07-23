@@ -18,22 +18,11 @@ String dbStatus = morphixReadiness.getOrDefault("db.status", "unknown");
 MorphixWizard overviewWizard = morphixWizard;
 %>
 
-<div class="sheet-text mb-4">
-	<liferay-ui:message key="overview-help" />
-</div>
-
 <%
-if (objectsApiAvailable) {
+if (!objectsApiAvailable) {
 %>
 	<clay:stripe
-		displayType="success"
-		message='<%= LanguageUtil.get(request, "objects-api-available") %>'
-	/>
-<%
-}
-else {
-%>
-	<clay:stripe
+		class="mb-4"
 		displayType="warning"
 		message='<%= LanguageUtil.get(request, "objects-api-unavailable") %>'
 	/>
@@ -41,189 +30,209 @@ else {
 }
 %>
 
-<h3 class="sheet-subtitle mt-4">
-	<liferay-ui:message key="wizard-progress" />
-</h3>
-
-<div class="table-responsive mb-4">
-	<table class="table table-autofit table-list table-nowrap">
-		<thead>
-			<tr>
-				<th><liferay-ui:message key="step" /></th>
-				<th><liferay-ui:message key="status" /></th>
-			</tr>
-		</thead>
-		<tbody>
-			<tr>
-				<td><liferay-ui:message key="discover" /></td>
-				<td>
-					<span class="label label-<%= overviewWizard.hasDiscovery() ? "success" : "secondary" %>">
-						<span class="label-item label-item-expand">
-							<%= overviewWizard.hasDiscovery() ? "Done" : "Next" %>
-						</span>
-					</span>
-				</td>
-			</tr>
-			<tr>
-				<td><liferay-ui:message key="analyze" /></td>
-				<td>
-					<span class="label label-<%= overviewWizard.hasDryRun() ? "success" : (overviewWizard.hasPlan() ? "warning" : "secondary") %>">
-						<span class="label-item label-item-expand">
-							<%
-							if (overviewWizard.hasDryRun()) {
-							%>
-								Done
-							<%
-							}
-							else if (overviewWizard.hasPlan()) {
-							%>
-								Plan ready — run dry-run
-							<%
-							}
-							else if (overviewWizard.hasDiscovery()) {
-							%>
-								Unlocked
-							<%
-							}
-							else {
-							%>
-								Locked
-							<%
-							}
-							%>
-						</span>
-					</span>
-				</td>
-			</tr>
-			<tr>
-				<td><liferay-ui:message key="execute" /></td>
-				<td>
-					<span class="label label-<%= overviewWizard.hasCompletedJob() ? "success" : (overviewWizard.hasDryRun() ? "warning" : "secondary") %>">
-						<span class="label-item label-item-expand">
-							<%
-							if (overviewWizard.hasCompletedJob()) {
-							%>
-								Done
-							<%
-							}
-							else if (overviewWizard.hasDryRun()) {
-							%>
-								Unlocked
-							<%
-							}
-							else {
-							%>
-								Locked
-							<%
-							}
-							%>
-						</span>
-					</span>
-				</td>
-			</tr>
-			<tr>
-				<td><liferay-ui:message key="reconcile" /></td>
-				<td>
-					<span class="label label-<%= overviewWizard.isTabEnabled("reconcile") ? "success" : "secondary" %>">
-						<span class="label-item label-item-expand">
-							<%= overviewWizard.isTabEnabled("reconcile") ? "Unlocked" : "Locked" %>
-						</span>
-					</span>
-				</td>
-			</tr>
-		</tbody>
-	</table>
-</div>
-
-<%
-if (!overviewWizard.hasDiscovery()) {
-%>
-	<portlet:renderURL var="startDiscoverURL">
-		<portlet:param name="tabs1" value="discover" />
-	</portlet:renderURL>
-
-	<a class="btn btn-primary mb-4" href="<%= HtmlUtil.escapeAttribute(startDiscoverURL) %>">
-		<liferay-ui:message key="start-with-discover" />
-	</a>
-<%
-}
-%>
-
-<h3 class="sheet-subtitle">
-	Readiness
-</h3>
-
-<div class="table-responsive mb-4">
-	<table class="table table-autofit table-list table-nowrap">
-		<thead>
-			<tr>
-				<th><liferay-ui:message key="name" /></th>
-				<th><liferay-ui:message key="status" /></th>
-				<th><liferay-ui:message key="detail" /></th>
-			</tr>
-		</thead>
-		<tbody>
-			<tr>
-				<td><liferay-ui:message key="objects-api" /></td>
-				<td>
+<div class="row mb-4">
+	<div class="col-md-4 mb-3 mb-md-0">
+		<div class="card h-100">
+			<div class="card-body">
+				<div class="text-secondary small font-weight-bold text-uppercase mb-2">
+					<liferay-ui:message key="objects-api" />
+				</div>
+				<div class="h5 mb-0">
 					<span class="label label-<%= "available".equals(objectsApiStatus) ? "success" : "warning" %>">
 						<span class="label-item label-item-expand">
 							<%= HtmlUtil.escape(objectsApiStatus) %>
 						</span>
 					</span>
-				</td>
-				<td class="text-secondary">
+				</div>
+				<small class="text-muted d-block mt-2">
 					<%= HtmlUtil.escape(morphixReadiness.getOrDefault("liferay.release", "")) %>
-				</td>
-			</tr>
-			<tr>
-				<td><liferay-ui:message key="read-only-mode" /></td>
-				<td>
+				</small>
+			</div>
+		</div>
+	</div>
+	<div class="col-md-4 mb-3 mb-md-0">
+		<div class="card h-100">
+			<div class="card-body">
+				<div class="text-secondary small font-weight-bold text-uppercase mb-2">
+					<liferay-ui:message key="read-only-mode" />
+				</div>
+				<div class="h5 mb-0">
 					<span class="label label-<%= "true".equals(readOnlyStatus) ? "warning" : "success" %>">
 						<span class="label-item label-item-expand">
 							<%= "true".equals(readOnlyStatus) ? "ON" : "OFF" %>
 						</span>
 					</span>
-				</td>
-				<td class="text-secondary">
+				</div>
+				<small class="text-muted d-block mt-2">
 					<code>morphix.read.only</code>
-				</td>
-			</tr>
-			<tr>
-				<td>Database</td>
-				<td>
+				</small>
+			</div>
+		</div>
+	</div>
+	<div class="col-md-4">
+		<div class="card h-100">
+			<div class="card-body">
+				<div class="text-secondary small font-weight-bold text-uppercase mb-2">
+					Database Connection
+				</div>
+				<div class="h5 mb-0">
 					<span class="label label-<%= "ok".equals(dbStatus) ? "success" : "danger" %>">
 						<span class="label-item label-item-expand">
 							<%= HtmlUtil.escape(dbStatus) %>
 						</span>
 					</span>
-				</td>
-				<td class="text-secondary">
+				</div>
+				<small class="text-muted d-block mt-2">
 					<%= HtmlUtil.escape(
 						morphixReadiness.getOrDefault("db.product", "") + " " +
 						morphixReadiness.getOrDefault("db.version", "")) %>
-				</td>
-			</tr>
-		</tbody>
-	</table>
+				</small>
+			</div>
+		</div>
+	</div>
+</div>
+
+<div class="card mb-4">
+	<div class="card-header d-flex align-items-center justify-content-between">
+		<div>
+			<h2 class="card-title">
+				<liferay-ui:message key="wizard-progress" />
+			</h2>
+		</div>
+
+		<%
+		if (!overviewWizard.hasDiscovery()) {
+		%>
+			<portlet:renderURL var="startDiscoverURL">
+				<portlet:param name="tabs1" value="discover" />
+			</portlet:renderURL>
+
+			<a class="btn btn-primary btn-sm" href="<%= HtmlUtil.escapeAttribute(startDiscoverURL) %>">
+				<liferay-ui:message key="start-with-discover" />
+			</a>
+		<%
+		}
+		%>
+	</div>
+
+	<div class="table-responsive">
+		<table class="table table-autofit table-hover table-list mb-0">
+			<thead>
+				<tr>
+					<th><liferay-ui:message key="step" /></th>
+					<th><liferay-ui:message key="status" /></th>
+				</tr>
+			</thead>
+			<tbody>
+				<tr>
+					<td class="font-weight-bold"><liferay-ui:message key="discover" /></td>
+					<td>
+						<span class="label label-<%= overviewWizard.hasDiscovery() ? "success" : "secondary" %>">
+							<span class="label-item label-item-expand">
+								<%= overviewWizard.hasDiscovery() ? "Done" : "Next" %>
+							</span>
+						</span>
+					</td>
+				</tr>
+				<tr>
+					<td class="font-weight-bold"><liferay-ui:message key="analyze" /></td>
+					<td>
+						<span class="label label-<%= overviewWizard.hasDryRun() ? "success" : (overviewWizard.hasPlan() ? "warning" : "secondary") %>">
+							<span class="label-item label-item-expand">
+								<%
+								if (overviewWizard.hasDryRun()) {
+								%>
+									Done
+								<%
+								}
+								else if (overviewWizard.hasPlan()) {
+								%>
+									Plan ready — run dry-run
+								<%
+								}
+								else if (overviewWizard.hasDiscovery()) {
+								%>
+									Unlocked
+								<%
+								}
+								else {
+								%>
+									Locked
+								<%
+								}
+								%>
+							</span>
+						</span>
+					</td>
+				</tr>
+				<tr>
+					<td class="font-weight-bold"><liferay-ui:message key="execute" /></td>
+					<td>
+						<span class="label label-<%= overviewWizard.hasCompletedJob() ? "success" : (overviewWizard.hasDryRun() ? "warning" : "secondary") %>">
+							<span class="label-item label-item-expand">
+								<%
+								if (overviewWizard.hasCompletedJob()) {
+								%>
+									Done
+								<%
+								}
+								else if (overviewWizard.hasDryRun()) {
+								%>
+									Unlocked
+								<%
+								}
+								else {
+								%>
+									Locked
+								<%
+								}
+								%>
+							</span>
+						</span>
+					</td>
+				</tr>
+				<tr>
+					<td class="font-weight-bold"><liferay-ui:message key="reconcile" /></td>
+					<td>
+						<span class="label label-<%= overviewWizard.isTabEnabled("reconcile") ? "success" : "secondary" %>">
+							<span class="label-item label-item-expand">
+								<%= overviewWizard.isTabEnabled("reconcile") ? "Unlocked" : "Locked" %>
+							</span>
+						</span>
+					</td>
+				</tr>
+			</tbody>
+		</table>
+	</div>
 </div>
 
 <%
 if (overviewDiscovery != null) {
 %>
-	<p class="text-secondary mb-0">
-		<strong><%= HtmlUtil.escape(overviewDiscovery.getFileName()) %></strong>
-		· <%= overviewDiscovery.getEntities().size() %>
-		<liferay-ui:message key="entities" />
-		<%
-		if (migrationPlan != null) {
-		%>
-			· <%= migrationPlan.getEntityPlans().size() %>
-			planned
-		<%
-		}
-		%>
-	</p>
+	<div class="card mb-4">
+		<div class="card-header">
+			<h2 class="card-title">
+				<liferay-ui:message key="current-discovery" />
+			</h2>
+		</div>
+		<div class="card-body">
+			<div class="d-flex align-items-center">
+				<clay:icon class="mr-2 text-primary" symbol="documents" />
+				<strong><%= HtmlUtil.escape(overviewDiscovery.getFileName()) %></strong>
+				<span class="badge badge-info ml-2"><%= HtmlUtil.escape(overviewDiscovery.getNamespace()) %></span>
+				<span class="text-secondary small ml-3">
+					<%= overviewDiscovery.getEntities().size() %> <liferay-ui:message key="entities" />
+					<%
+					if (migrationPlan != null) {
+					%>
+						&middot; <%= migrationPlan.getEntityPlans().size() %> planned
+					<%
+					}
+					%>
+				</span>
+			</div>
+		</div>
+	</div>
 <%
 }
 %>

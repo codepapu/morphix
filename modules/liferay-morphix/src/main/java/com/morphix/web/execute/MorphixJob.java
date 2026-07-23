@@ -18,6 +18,52 @@ public class MorphixJob implements Serializable {
 		PENDING, RUNNING, COMPLETED, FAILED
 	}
 
+	/**
+	 * Morphix v2.0: records one successfully migrated Object entry so
+	 * {@link RollbackService} can undo a job later by deleting Object
+	 * entries — Service Builder tables are never touched.
+	 */
+	public static class MigratedEntry implements Serializable {
+
+		public MigratedEntry(
+			String entityName, String erc, long objectDefinitionId) {
+
+			this(entityName, erc, objectDefinitionId, Instant.now());
+		}
+
+		public MigratedEntry(
+			String entityName, String erc, long objectDefinitionId,
+			Instant timestamp) {
+
+			_entityName = entityName;
+			_erc = erc;
+			_objectDefinitionId = objectDefinitionId;
+			_timestamp = timestamp;
+		}
+
+		public String getEntityName() {
+			return _entityName;
+		}
+
+		public String getErc() {
+			return _erc;
+		}
+
+		public long getObjectDefinitionId() {
+			return _objectDefinitionId;
+		}
+
+		public Instant getTimestamp() {
+			return _timestamp;
+		}
+
+		private final String _entityName;
+		private final String _erc;
+		private final long _objectDefinitionId;
+		private final Instant _timestamp;
+
+	}
+
 	public static class QuarantineEntry implements Serializable {
 
 		public QuarantineEntry(String entity, String pk, String message) {
@@ -121,6 +167,42 @@ public class MorphixJob implements Serializable {
 		}
 	}
 
+	/**
+	 * Morphix v2.0: tracks a successfully migrated Object entry for
+	 * {@link RollbackService}. Capped at {@code _MAX_MIGRATED_ENTRIES} —
+	 * jobs migrating more rows than that cannot be fully rolled back
+	 * through Morphix and must be cleaned up manually (documented in the
+	 * runbook / promote package).
+	 */
+	public void addMigratedEntry(
+		String entityName, String erc, long objectDefinitionId) {
+
+		if (_migratedEntries.size() < _MAX_MIGRATED_ENTRIES) {
+			_migratedEntries.add(
+				new MigratedEntry(entityName, erc, objectDefinitionId));
+			MorphixJobStore.persist();
+		}
+	}
+
+	/**
+	 * Morphix v2.0: restores one migrated entry from persisted JSON
+	 * without triggering a re-persist (used only while loading).
+	 */
+	public void restoreMigratedEntry(
+		String entityName, String erc, long objectDefinitionId,
+		Instant timestamp) {
+
+		if (_migratedEntries.size() < _MAX_MIGRATED_ENTRIES) {
+			_migratedEntries.add(
+				new MigratedEntry(
+					entityName, erc, objectDefinitionId, timestamp));
+		}
+	}
+
+	public List<MigratedEntry> getMigratedEntries() {
+		return Collections.unmodifiableList(_migratedEntries);
+	}
+
 	public void markCompleted() {
 		_status = Status.COMPLETED;
 		_finishedAt = Instant.now();
@@ -185,6 +267,8 @@ public class MorphixJob implements Serializable {
 		MorphixJobStore.persist();
 	}
 
+	private static final int _MAX_MIGRATED_ENTRIES = 5000;
+
 	private static final int _MAX_QUARANTINE = 200;
 
 	private final String _action;
@@ -194,6 +278,7 @@ public class MorphixJob implements Serializable {
 	private int _failedCount;
 	private Instant _finishedAt;
 	private final String _jobId;
+	private final List<MigratedEntry> _migratedEntries = new ArrayList<>();
 	private final String _namespace;
 	private int _pendingCount;
 	private final List<QuarantineEntry> _quarantine = new ArrayList<>();
